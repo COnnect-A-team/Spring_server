@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.user.entity;
 
+import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
@@ -71,6 +72,6 @@ public class UserNutrientPreference {
     }
 
     NutrientSelection toSelection() {
-        return new NutrientSelection(nutrientCode, priority, direction, (int) selectionOrder);
+        return new NutrientSelection(NutrientCode.fromCode(nutrientCode), priority, direction, (int) selectionOrder);
     }
 }

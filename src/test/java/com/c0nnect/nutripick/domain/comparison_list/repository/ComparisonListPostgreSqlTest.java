@@ -5,7 +5,7 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonLi
 import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItemId;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrient;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrientId;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.NutrientCode;
+import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;
