@@ -60,7 +60,8 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/required"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.details.parameter").value("keyword"));
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("keyword"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message").value("필수 요청 파라미터입니다."));
     }
 
     @Test
@@ -68,7 +69,8 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/query").param("page", "not-a-number"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.details.parameter").value("page"));
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message").value("요청 값의 형식이 올바르지 않습니다."));
     }
 
     @Test

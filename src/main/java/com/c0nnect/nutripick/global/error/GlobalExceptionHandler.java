@@ -11,9 +11,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.context.MessageSourceResolvable;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -21,6 +21,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.databind.DatabindException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -44,7 +45,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         return createResponse(
                 ErrorCode.INVALID_REQUEST,
-                Map.of("violations", violations)
+                Map.of("fieldErrors", violations)
         );
     }
 
@@ -54,7 +55,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         throw exception;
     }
 
-    // 예상하지 못한 예외만 기록하고 일반 서버 오류 응답으로 변환
+    // 별도 처리기가 없는 예외를 기록하고 500 응답으로 변환
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpectedException(Exception exception) {
         log.error("Unhandled exception while processing request", exception);
@@ -122,26 +123,97 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return Map.of("fieldErrors", fieldErrors);
         }
 
-        if (exception instanceof HandlerMethodValidationException validationException) {
+        if (exception instanceof HttpMessageNotReadableException) { // json을 객체로 역직렬화 실패 or 요청 본문이 비어 있을 시
+            DatabindException mappingException = findDatabindException(exception);
+            if (mappingException == null || mappingException.getPath().isEmpty()) {
+                return null;
+            }
+
+            String field = mappingException.getPath().stream()
+                    .map(reference -> {
+                        String fieldName = reference.getPropertyName();
+                        String index = reference.getIndex() >= 0
+                                ? "[" + reference.getIndex() + "]"
+                                : "";
+                        if (fieldName == null || fieldName.isBlank()) {
+                            return index;
+                        }
+                        return fieldName + index;
+                    })
+                    .filter(pathPart -> !pathPart.isBlank())
+                    .reduce((parent, child) -> child.startsWith("[")
+                            ? parent + child
+                            : parent + "." + child)
+                    .orElse("");
+
+            if (field.isBlank()) {
+                return null;
+            }
+
+            return Map.of("fieldErrors", List.of(Map.of(
+                    "field", field,
+                    "message", "요청 값의 형식이 올바르지 않습니다."
+            )));
+        }
+
+        if (exception instanceof HandlerMethodValidationException validationException) { // 컨트롤러 메서드 파라미터 오류
             if (validationException.isForReturnValue()) {
                 return null;
             }
 
-            List<Map<String, String>> violations = validationException.getAllErrors()
-                    .stream()
-                    .map(this::toValidationError)
-                    .toList();
-            return Map.of("violations", violations);
+            List<Map<String, String>> fieldErrors =
+                    validationException.getParameterValidationResults().stream()
+                            .flatMap(result -> {
+                                var parameter = result.getMethodParameter();
+                                String parameterName = Objects.requireNonNullElse(
+                                        parameter.getParameterName(),
+                                        "arg" + parameter.getParameterIndex()
+                                );
+
+                                return result.getResolvableErrors().stream()
+                                        .map(error -> {
+                                            String field = error instanceof FieldError fieldError // 객체 내부 특정 필드 오류일 경우
+                                                    ? parameterName + "." + fieldError.getField() // 파라미터명.변수명
+                                                    : parameterName; // 다른 오류면 그냥 파라미터명 반환
+
+                                            return Map.of(
+                                                    "field", field,
+                                                    "message", Objects.requireNonNullElse(
+                                                            error.getDefaultMessage(),
+                                                            "값이 올바르지 않습니다."
+                                                    )
+                                            );
+                                        });
+                            })
+                            .toList();
+            return Map.of("fieldErrors", fieldErrors);
         }
 
         if (exception instanceof MissingServletRequestParameterException missingParameter) {
-            return Map.of("parameter", missingParameter.getParameterName());
+            return Map.of("fieldErrors", List.of(Map.of(
+                    "field", missingParameter.getParameterName(),
+                    "message", "필수 요청 파라미터입니다."
+            )));
         }
 
         if (exception instanceof MethodArgumentTypeMismatchException typeMismatch) {
-            return Map.of("parameter", typeMismatch.getName());
+            return Map.of("fieldErrors", List.of(Map.of(
+                    "field", typeMismatch.getName(),
+                    "message", "요청 값의 형식이 올바르지 않습니다."
+            )));
         }
 
+        return null;
+    }
+
+    private DatabindException findDatabindException(Throwable exception) { // 데이터 바인드 오류 찾아서 반환
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof DatabindException databindException) {
+                return databindException;
+            }
+            cause = cause.getCause();
+        }
         return null;
     }
 
@@ -158,14 +230,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return Map.of(
                 "field", violation.getPropertyPath().toString(),
                 "message", violation.getMessage()
-        );
-    }
-
-    private Map<String, String> toValidationError(MessageSourceResolvable error) {
-        return Map.of(
-                "message", Objects.requireNonNullElse(
-                        error.getDefaultMessage(), "값이 올바르지 않습니다."
-                )
         );
     }
 
