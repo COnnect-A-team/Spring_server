@@ -5,6 +5,7 @@ import com.c0nnect.nutripick.domain.auth.dto.request.SendEmailVerificationReques
 import com.c0nnect.nutripick.domain.auth.dto.response.ConfirmEmailVerificationResponse;
 import com.c0nnect.nutripick.domain.auth.dto.response.SendEmailVerificationResponse;
 import com.c0nnect.nutripick.domain.auth.service.verification.EmailVerificationService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,14 +20,14 @@ public class EmailVerificationController {
     private final EmailVerificationService verification;
 
     @PostMapping("/send")
-    public SendEmailVerificationResponse send(@Valid @RequestBody SendEmailVerificationRequest request) {
-        verification.send(request.email());
+    public SendEmailVerificationResponse send(@Valid @RequestBody SendEmailVerificationRequest request,
+                                             HttpServletRequest httpRequest) {
+        verification.send(request.email(), httpRequest.getRemoteAddr());
         return new SendEmailVerificationResponse(true);
     }
 
     @PostMapping("/confirm")
     public ConfirmEmailVerificationResponse confirm(@Valid @RequestBody ConfirmEmailVerificationRequest request) {
-        String verifiedEmail = verification.confirm(request.email(), request.token());
-        return new ConfirmEmailVerificationResponse(verifiedEmail, true);
+        return verification.confirm(request.email(), request.token());
     }
 }

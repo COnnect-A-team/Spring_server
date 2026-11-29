@@ -108,8 +108,12 @@ public class User {
     }
 
     public static User createLocal(String email, String passwordHash, String name) {
+        return new User(normalizeEmail(email), passwordHash, name);
+    }
+
+    public static String normalizeEmail(String email) {
         int domainStart = email.lastIndexOf('@') + 1;
         String domain = email.substring(domainStart).toLowerCase(Locale.ROOT);
-        return new User(email.substring(0, domainStart) + domain, passwordHash, name);
+        return email.substring(0, domainStart) + domain;
     }
 }
