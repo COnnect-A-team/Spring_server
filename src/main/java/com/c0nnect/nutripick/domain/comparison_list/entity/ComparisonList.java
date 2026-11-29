@@ -68,7 +68,13 @@ public class ComparisonList {
 
         basisValue = (basisValue == null) ? BigDecimal.valueOf(100) : basisValue;
 
-        if(basisValue.setScale(3, RoundingMode.DOWN).signum() != 1 ){throw new CustomException(ErrorCode.INVALID_REQUEST);}
+        basisValue = basisValue.setScale(3, RoundingMode.DOWN);
+
+        if(basisValue.precision() > 10){
+            throw new CustomException(ErrorCode.INVALID_REQUEST);
+        }
+
+        if(basisValue.signum() != 1 ){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
         if(basisUnit == null){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
@@ -81,8 +87,11 @@ public class ComparisonList {
     }
 
     public void setComparisonList(String listName, BigDecimal basisValue, Unit basisUnit){
-        if (basisValue != null && basisValue.setScale(3, RoundingMode.DOWN).signum() <= 0) {
-            throw new CustomException(ErrorCode.INVALID_REQUEST);
+        if (basisValue != null) {
+            basisValue = basisValue.setScale(3, RoundingMode.DOWN);
+            if (basisValue.signum() <= 0 || basisValue.precision() > 10) {
+                throw new CustomException(ErrorCode.INVALID_REQUEST);
+            }
         }
         if(listName != null && !listName.isBlank()){
             this.listName = listName;

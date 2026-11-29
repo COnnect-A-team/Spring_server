@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient;
 
+import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
@@ -22,6 +23,6 @@ public class ComparisonListNutrientId implements Serializable {
 
     public ComparisonListNutrientId(Long listId, NutrientCode nutrientCode){
         this.listId = listId;
-        this.nutrientCode = nutrientCode.name().toLowerCase(Locale.ROOT);
+        this.nutrientCode = nutrientCode.code();
     }
 }

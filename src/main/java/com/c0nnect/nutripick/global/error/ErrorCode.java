@@ -24,7 +24,8 @@ public enum ErrorCode {
     INSUFFICIENT_FOODS_FOR_RECOMMENDATION(HttpStatus.UNPROCESSABLE_CONTENT,"INSUFFICIENT_FOODS_FOR_RECOMMENDATION","추천에는 최소 2개의 식품이 필요합니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_SERVER_ERROR","예기치 않은 서버 내부 오류"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED,"UNAUTHORIZED","로그인 필요 또는 인증 토큰이 만료되었습니다."),
-    FORBIDDEN(HttpStatus.FORBIDDEN,"FORBIDDEN","접근 권한이 없습니다.");
+    FORBIDDEN(HttpStatus.FORBIDDEN,"FORBIDDEN","접근 권한이 없습니다."),
+    ONBOARDING_RESET_REQUIRED(HttpStatus.CONFLICT,"ONBOARDING_RESET_REQUIRED","온보딩에서 영양소 두 개를 다시 선택해 주세요.");
 
     private final HttpStatus httpStatus;
     private final String code;

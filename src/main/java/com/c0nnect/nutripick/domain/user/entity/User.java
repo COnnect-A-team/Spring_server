@@ -86,7 +86,7 @@ public class User {
     }
 
     public void updateOnboarding(String name, boolean completed, List<NutrientSelection> selections) {
-        Set<String> codes = selections.stream().map(NutrientSelection::nutrientCode).collect(Collectors.toSet());
+        Set<String> codes = selections.stream().map(selection -> selection.nutrientCode().code()).collect(Collectors.toSet());
         Set<Integer> order = selections.stream().map(NutrientSelection::selectionOrder).collect(Collectors.toSet());
         if (selections.size() != 2 || codes.size() != 2 || !order.equals(Set.of(1, 2))) {
             throw new CustomException(ErrorCode.UNPROCESSABLE_ENTITY,
@@ -98,7 +98,7 @@ public class User {
         nutrientPreferences.keySet().retainAll(codes);
         for (NutrientSelection selection : selections) {
             UserNutrientPreference preference = nutrientPreferences.computeIfAbsent(
-                    selection.nutrientCode(), code -> new UserNutrientPreference(this, code));
+                    selection.nutrientCode().code(), code -> new UserNutrientPreference(this, code));
             preference.update(selection);
         }
     }

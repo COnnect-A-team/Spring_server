@@ -133,6 +133,7 @@ class UserApiIntegrationTest {
                 onboarding("학생", true, SUGAR, PROTEIN.replace("\"priority\":\"HIGH\"", "\"priority\":0")),
                 onboarding("학생", true, SUGAR, preference("protein", "UNKNOWN", "HIGHER", 1)),
                 onboarding("학생", true, SUGAR, preference("protein", "HIGH", "UNKNOWN", 1)),
+                onboarding("학생", true, SUGAR, preference("protien", "HIGH", "HIGHER", 1)),
                 onboarding("학생", true, SUGAR, preference(" ", "HIGH", "HIGHER", 1)),
                 onboarding("학생", true, SUGAR, preference("x".repeat(51), "HIGH", "HIGHER", 1))
         );
