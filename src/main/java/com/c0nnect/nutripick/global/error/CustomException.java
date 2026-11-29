@@ -1,5 +1,7 @@
 package com.c0nnect.nutripick.global.error;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class CustomException extends RuntimeException {
@@ -14,6 +16,13 @@ public class CustomException extends RuntimeException {
         super(Objects.requireNonNull(errorCode, "errorCode must not be null").getMessage());
         this.errorCode = errorCode;
         this.details = details;
+    }
+
+    public static CustomException forField(ErrorCode errorCode, String field, String message) {
+        return new CustomException(errorCode, Map.of("fieldErrors", List.of(Map.of(
+                "field", field,
+                "message", message
+        ))));
     }
 
     public ErrorCode getErrorCode() {
