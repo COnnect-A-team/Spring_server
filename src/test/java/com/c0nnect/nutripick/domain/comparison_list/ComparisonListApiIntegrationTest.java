@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -127,7 +128,8 @@ class ComparisonListApiIntegrationTest {
 
         create(NAMED_REQUEST.replace("아침 비교", "protein간식"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"));
+                .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listName"));
         assertEquals(1, comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).size());
     }
 
@@ -137,29 +139,30 @@ class ComparisonListApiIntegrationTest {
                 {"basis":{"unit":"g"}}
                 """)
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"));
+                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"))
+                .andExpect(jsonPath("$.details.reason").value("ONBOARDING_NUTRIENTS_REQUIRED"));
         assertTrue(comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).isEmpty());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "-10", "0.0004", "0.0005", "10000000"})
     void rejectsBasisOutsideTheStorableRange(String value) throws Exception {
-        expectInvalidRequest(NAMED_REQUEST.replace("1.2349", value));
+        expectInvalidRequest(NAMED_REQUEST.replace("1.2349", value), "basis.value");
     }
 
     @ParameterizedTest
     @MethodSource("invalidRequests")
-    void rejectsInvalidRequestFields(String body) throws Exception {
-        expectInvalidRequest(body);
+    void rejectsInvalidRequestFields(String body, String field) throws Exception {
+        expectInvalidRequest(body, field);
     }
 
-    static Stream<String> invalidRequests() {
+    static Stream<Arguments> invalidRequests() {
         return Stream.of(
-                NAMED_REQUEST.replace("\"mL\"", "null"),
-                NAMED_REQUEST.replace("\"mL\"", "\"kg\""),
-                NAMED_REQUEST.replace("아침 비교", "가".repeat(101)),
-                NAMED_REQUEST.replace("\"sugar\"", "\"unknown\""),
-                NAMED_REQUEST.replace("\"sugar\"", "\"PROTEIN\"")
+                Arguments.of(NAMED_REQUEST.replace("\"mL\"", "null"), "basis.unit"),
+                Arguments.of(NAMED_REQUEST.replace("\"mL\"", "\"kg\""), "basis.unit"),
+                Arguments.of(NAMED_REQUEST.replace("아침 비교", "가".repeat(101)), "listName"),
+                Arguments.of(NAMED_REQUEST.replace("\"sugar\"", "\"unknown\""), "nutrients[1].nutrientCode"),
+                Arguments.of(NAMED_REQUEST.replace("\"sugar\"", "\"PROTEIN\""), "nutrients")
         );
     }
 
@@ -215,10 +218,11 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrients[1].direction").value("LOWER"));
     }
 
-    private void expectInvalidRequest(String body) throws Exception {
+    private void expectInvalidRequest(String body, String field) throws Exception {
         create(body)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value(field));
         assertTrue(comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).isEmpty());
     }
 
