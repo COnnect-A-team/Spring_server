@@ -14,7 +14,9 @@ public record SignupRequest(
         String password,
         @NotBlank
         @Size(max = 100)
-        String name
+        String name,
+        @NotBlank
+        String signupToken
 ) {
 
 }
