@@ -75,11 +75,15 @@ class LoginFlowTest {
     @Test
     void onlyVerifiedAccountsWithMatchingPasswordsCanReceiveTokens() throws Exception {
         User unverified = createUser(false);
-        login(unverified.getEmail(), PASSWORD).andExpect(status().isForbidden());
+        login(unverified.getEmail(), PASSWORD).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.details.reason").value("EMAIL_VERIFICATION_REQUIRED"));
         login(unverified.getEmail(), "incorrect-password").andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.details").isEmpty());
         login("unknown@example.test", "incorrect-password").andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.details").isEmpty());
         verify(refreshTokens, never()).issue(anyLong());
     }
 

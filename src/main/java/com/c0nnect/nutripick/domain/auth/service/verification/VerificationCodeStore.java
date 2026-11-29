@@ -118,7 +118,11 @@ class VerificationCodeStore {
         return switch (result) {
             case "ok" -> token;
             case "expired" -> throw new CustomException(ErrorCode.EMAIL_VERIFICATION_TOKEN_EXPIRED);
-            case "invalid" -> throw new CustomException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+            case "invalid" -> throw CustomException.forField(
+                    ErrorCode.INVALID_EMAIL_VERIFICATION_CODE,
+                    "token",
+                    ErrorCode.INVALID_EMAIL_VERIFICATION_CODE.getMessage()
+            );
             default -> throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         };
     }
