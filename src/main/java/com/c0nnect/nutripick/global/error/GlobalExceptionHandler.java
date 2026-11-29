@@ -124,7 +124,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
 
         if (exception instanceof HttpMessageNotReadableException) { // json을 객체로 역직렬화 실패 or 요청 본문이 비어 있을 시
-            DatabindException mappingException = findDatabindException(exception);
+            DatabindException mappingException = findDatabindException(exception); // json 역직렬화 실패 에러 찾음
             if (mappingException == null || mappingException.getPath().isEmpty()) {
                 return null;
             }
