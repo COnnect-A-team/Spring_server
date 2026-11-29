@@ -72,15 +72,19 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 
 | 순서 | 메서드와 경로 | 요청 및 결과 |
 | --- | --- | --- |
-| 1 | `POST /api/v1/auth/signup` | `email`, `password`, `name`으로 가입합니다. 201 응답의 `requiresEmailVerification`은 `true`입니다. |
-| 2 | `POST /api/v1/auth/email-verification/send` | `email`로 6자리 인증번호를 요청합니다. 유효기간은 10분이고, 같은 이메일로 재발송하려면 60초를 기다립니다. |
-| 3 | `POST /api/v1/auth/email-verification/confirm` | `email`과 메일로 받은 문자열 `token`을 보냅니다. 인증이 완료되면 `emailVerified`가 `true`입니다. |
+| 1 | `POST /api/v1/auth/email-verification/send` | `{"email":"user@example.com"}`을 보내면 가입 여부와 관계없이 인증번호를 메일로 발송하고 `200 {"sent":true}`를 반환합니다. |
+| 2 | `POST /api/v1/auth/email-verification/confirm` | `email`과 메일로 받은 6자리 문자열 `token`을 보냅니다. 성공하면 `email`, `emailVerified: true`, 일회용 `signupToken`을 반환합니다. |
+| 3 | `POST /api/v1/auth/signup` | `email`, `password`, `name`, `signupToken`을 보냅니다. 서버가 토큰과 이메일을 확인한 뒤 계정을 저장합니다. 성공 응답은 `201`이며 `userId`, `email`, `emailVerified: true`, `requiresEmailVerification: false`를 반환합니다. |
 | 4 | `POST /api/v1/auth/login` | `email`, `password`로 로그인합니다. `accessToken`, `refreshToken`, `expiresIn`(초), `user`를 반환합니다. |
 | 5 | `GET /api/v1/users/me` | Access Token에 담긴 사용자 ID로 본인의 계정 정보를 조회합니다. |
 
 POST 요청의 본문은 JSON입니다. 이메일의 `@` 앞부분은 대소문자를 구분하고, 도메인은 대소문자를 구분하지 않습니다.
 
-인증번호는 Redis에 사용자 ID별로 보관합니다. 두 계정에 같은 숫자가 발송되어도 재발송, 만료, 오입력 횟수는 계정별로 처리합니다. 한 번호를 5회 잘못 입력하면 재발송이 필요합니다.
+인증번호는 이메일별로 10분 동안 유효하고 재발송 간격은 60초입니다. 한 번호를 5회 잘못 입력하면 새 번호를 받아야 합니다. 인증번호를 확인하면 해당 이메일의 가입에 한 번만 사용할 수 있는 `signupToken`이 발급되며 유효기간은 10분입니다.
+
+인증번호 확인 응답의 `emailVerified: true`는 메일함 소유를 확인했다는 뜻입니다. 계정은 마지막 가입 요청에서 저장됩니다. 이미 가입한 이메일은 유효한 `signupToken`을 제시한 뒤에만 `409 DUPLICATE_RESOURCE`와 `details.fieldErrors`의 `email` 안내를 받습니다. 가입 토큰은 중복 확인 전에 한 번만 사용됩니다. 만료되었거나 이미 사용됐거나 이메일과 맞지 않으면 `400`과 `details.reason: EMAIL_VERIFICATION_REQUIRED`를 반환하므로 새 인증번호부터 요청합니다.
+
+이전 버전에서 가입하고 인증을 끝내지 못한 자체 계정은 새 인증번호를 받은 뒤 기존 비밀번호로 가입을 마칠 수 있습니다. 이때 기존 사용자 ID와 계정 정보가 유지됩니다.
 
 Access Token은 1시간 동안 유효한 JWT이고, Refresh Token은 Redis에 14일 동안 보관합니다. 로그인 응답의 `accessToken` 값으로 보호 API를 호출합니다.
 
@@ -124,6 +128,13 @@ curl -H "Authorization: Bearer ${ACCESS_TOKEN}" http://localhost:8080/api/v1/use
 
 ```bash
 ./gradlew test
+```
+
+인증번호와 가입 토큰의 일회성·만료·동시 사용까지 검증하려면 로컬 Redis를 실행하고 포트를 지정합니다.
+
+```bash
+docker compose up -d redis
+NUTRIPICK_TEST_REDIS_PORT=6330 ./gradlew test --tests '*VerificationCodeStoreRedisTest' --rerun-tasks
 ```
 
 ## Docker 종료
