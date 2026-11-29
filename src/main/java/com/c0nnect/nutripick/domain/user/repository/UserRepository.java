@@ -21,8 +21,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
         return uniqueAccount(findTop2ByEmailStartingWithAndEmailIgnoreCase(localPrefix(email), email));
     }
 
-    default Optional<User> findForVerificationByEmail(String email) {
-        return uniqueAccount(findTop2ForVerificationByEmailStartingWithAndEmailIgnoreCase(localPrefix(email), email));
+    default List<User> findForSignupByEmail(String email) {
+        return findTop2ForSignupByEmailStartingWithAndEmailIgnoreCase(localPrefix(email), email);
     }
 
     default boolean existsByEmail(String email) {
@@ -32,7 +32,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findTop2ByEmailStartingWithAndEmailIgnoreCase(String prefix, String email);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<User> findTop2ForVerificationByEmailStartingWithAndEmailIgnoreCase(String prefix, String email);
+    List<User> findTop2ForSignupByEmailStartingWithAndEmailIgnoreCase(String prefix, String email);
 
     private static String localPrefix(String email) {
         return email.substring(0, email.lastIndexOf('@') + 1);

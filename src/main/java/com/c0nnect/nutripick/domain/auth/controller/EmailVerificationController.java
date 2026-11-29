@@ -26,7 +26,6 @@ public class EmailVerificationController {
 
     @PostMapping("/confirm")
     public ConfirmEmailVerificationResponse confirm(@Valid @RequestBody ConfirmEmailVerificationRequest request) {
-        String verifiedEmail = verification.confirm(request.email(), request.token());
-        return new ConfirmEmailVerificationResponse(verifiedEmail, true);
+        return verification.confirm(request.email(), request.token());
     }
 }
