@@ -105,6 +105,40 @@ class VerificationCodeStoreRedisTest {
         expectRejectedProof(email, proof);
     }
 
+    @Test
+    void requesterLimitHasAnAtomicIndependentFixedWindow() throws Exception {
+        String requester = "192.0.2.10";
+        String otherRequester = "192.0.2.11";
+        String key = store.requesterLimitKey(requester);
+        String otherKey = store.requesterLimitKey(otherRequester);
+        try {
+            store.checkRequesterLimit(requester, 2);
+            assertThat(key).doesNotContain(requester);
+            assertThat(redis.getExpire(key)).isBetween(590L, 600L);
+            assertThat(redis.expire(key, Duration.ofSeconds(60))).isTrue();
+
+            var accepted = race(() -> {
+                store.checkRequesterLimit(requester, 2);
+                return true;
+            }, ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
+            assertThat(accepted).containsExactly(true);
+            expect(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED, () -> store.checkRequesterLimit(requester, 2));
+            assertThat(redis.getExpire(key)).isBetween(1L, 60L);
+
+            store.checkRequesterLimit(otherRequester, 2);
+            store.checkRequesterLimit(otherRequester, 2);
+            assertThat(redis.getExpire(otherKey)).isBetween(590L, 600L);
+            expect(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED, () -> store.checkRequesterLimit(otherRequester, 2));
+
+            assertThat(redis.expire(key, Duration.ZERO)).isTrue();
+            store.checkRequesterLimit(requester, 2);
+            assertThat(redis.getExpire(key)).isBetween(590L, 600L);
+            expect(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED, () -> store.checkRequesterLimit(otherRequester, 2));
+        } finally {
+            redis.delete(List.of(key, otherKey));
+        }
+    }
+
     private List<String> keysMatching(String pattern) {
         try (var keys = redis.scan(ScanOptions.scanOptions().match(pattern).build())) {
             var found = new ArrayList<String>();

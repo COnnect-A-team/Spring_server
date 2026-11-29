@@ -20,21 +20,28 @@ public class EmailVerificationService {
     private final VerificationCodeStore codes;
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String from;
+    private final int maxRequestsPerWindow;
 
     EmailVerificationService(VerificationCodeStore codes, ObjectProvider<JavaMailSender> mailSender,
-                             @Value("${nutripick.mail.from:}") String from) {
+                             @Value("${nutripick.mail.from:}") String from,
+                             @Value("${nutripick.mail.send-limit-per-10-minutes}") int maxRequestsPerWindow) {
+        if (maxRequestsPerWindow < 1) {
+            throw new IllegalArgumentException("nutripick.mail.send-limit-per-10-minutes must be positive");
+        }
         this.codes = codes;
         this.mailSender = mailSender;
         this.from = from;
+        this.maxRequestsPerWindow = maxRequestsPerWindow;
     }
 
-    public void send(String email) {
+    public void send(String email, String requesterAddress) {
         String address = User.normalizeEmail(email);
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null || from.isBlank()) {
             throw new CustomException(ErrorCode.EMAIL_SEND_FAILED);
         }
 
+        codes.checkRequesterLimit(requesterAddress, maxRequestsPerWindow);
         VerificationCodeStore.Delivery delivery = codes.reserve(address);
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);

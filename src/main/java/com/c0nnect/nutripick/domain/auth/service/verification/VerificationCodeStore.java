@@ -29,7 +29,15 @@ class VerificationCodeStore {
     private static final String CODE_TTL_SECONDS = "600";
     private static final String SIGNUP_TOKEN_TTL_SECONDS = "600";
     private static final String COOLDOWN_SECONDS = "60";
+    private static final String REQUESTER_WINDOW_SECONDS = "600";
     private static final String MAX_ATTEMPTS = "5";
+
+    private static final DefaultRedisScript<Long> CHECK_REQUESTER_LIMIT = new DefaultRedisScript<>("""
+            local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+            if used >= tonumber(ARGV[1]) then return 0 end
+            if redis.call('INCR', KEYS[1]) == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+            return 1
+            """, Long.class);
 
     // The previous code stays usable until the SMTP server accepts the replacement.
     private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
@@ -66,6 +74,16 @@ class VerificationCodeStore {
     private final SecretKey signingKey;
 
     record Delivery(String generation, String code) {}
+
+    void checkRequesterLimit(String requesterAddress, int maxRequestsPerWindow) {
+        long allowed = execute(CHECK_REQUESTER_LIMIT, List.of(requesterLimitKey(requesterAddress)),
+                Integer.toString(maxRequestsPerWindow), REQUESTER_WINDOW_SECONDS);
+        if (allowed == 0) throw new CustomException(ErrorCode.EMAIL_VERIFICATION_RATE_LIMITED);
+    }
+
+    String requesterLimitKey(String requesterAddress) {
+        return "auth:email-verification:requester:" + digest("requester", requesterAddress);
+    }
 
     Delivery reserve(String email) {
         String generation = UUID.randomUUID().toString();
