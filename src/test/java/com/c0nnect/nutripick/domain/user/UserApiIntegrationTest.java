@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -94,25 +95,34 @@ class UserApiIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("invalidSelections")
-    void invalidSelectionLeavesTheNameTutorialAndExistingPreferencesIntact(String preferences) throws Exception {
+    void invalidSelectionLeavesTheNameTutorialAndExistingPreferencesIntact(String preferences, String field)
+            throws Exception {
         String baseline = onboarding("저장된 이름", true, PROTEIN, SUGAR);
         mvc.perform(putOnboarding(baseline).header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk());
         mvc.perform(putOnboarding(onboarding("롤백할 이름", false, preferences))
                         .header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"));
+                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message").isNotEmpty());
         expectOnboarding(authorization, baseline);
     }
 
-    static Stream<String> invalidSelections() {
+    static Stream<Arguments> invalidSelections() {
         return Stream.of(
-                "",
-                PROTEIN,
-                String.join(",", PROTEIN, SUGAR, preference("sodium", "HIGH", "LOWER", 2)),
-                String.join(",", PROTEIN, preference("protein", "LOW", "LOWER", 2)),
-                String.join(",", PROTEIN, preference("sugar", "HIGH", "LOWER", 1)),
-                String.join(",", PROTEIN, preference("sugar", "HIGH", "LOWER", 3))
+                Arguments.of("", "nutrientPreferences"),
+                Arguments.of(PROTEIN, "nutrientPreferences"),
+                Arguments.of(String.join(",", PROTEIN, SUGAR, preference("sodium", "HIGH", "LOWER", 2)),
+                        "nutrientPreferences"),
+                Arguments.of(String.join(",", PROTEIN, preference("protein", "LOW", "LOWER", 2)),
+                        "nutrientPreferences[1].nutrientCode"),
+                Arguments.of(String.join(",", PROTEIN, preference("sugar", "HIGH", "LOWER", 1)),
+                        "nutrientPreferences[1].selectionOrder"),
+                Arguments.of(String.join(",", PROTEIN, preference("sugar", "HIGH", "LOWER", 3)),
+                        "nutrientPreferences[1].selectionOrder"),
+                Arguments.of(String.join(",", preference("protein", "HIGH", "HIGHER", 3), SUGAR),
+                        "nutrientPreferences[0].selectionOrder")
         );
     }
 
