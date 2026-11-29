@@ -2,6 +2,8 @@ package com.c0nnect.nutripick.domain.user.entity;
 
 import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
+import com.c0nnect.nutripick.global.error.CustomException;
+import com.c0nnect.nutripick.global.error.ErrorCode;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -72,6 +74,13 @@ public class UserNutrientPreference {
     }
 
     NutrientSelection toSelection() {
-        return new NutrientSelection(NutrientCode.fromCode(nutrientCode), priority, direction, (int) selectionOrder);
+        NutrientCode parsedCode;
+        try {
+            parsedCode = NutrientCode.fromCode(nutrientCode);
+        } catch (IllegalArgumentException e) {
+            throw new CustomException(ErrorCode.ONBOARDING_RESET_REQUIRED);
+        }
+
+        return new NutrientSelection(parsedCode, priority, direction, (int) selectionOrder);
     }
 }
