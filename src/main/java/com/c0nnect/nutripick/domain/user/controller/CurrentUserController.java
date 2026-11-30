@@ -7,6 +7,8 @@ import com.c0nnect.nutripick.domain.user.dto.response.OnboardingResponse;
 import com.c0nnect.nutripick.domain.user.dto.response.UserResponse;
 import com.c0nnect.nutripick.domain.user.service.UserService;
 import com.c0nnect.nutripick.global.security.CurrentUserId;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/users/me")
 @RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
 public class CurrentUserController {
     private final UserService users;
 
@@ -28,18 +31,18 @@ public class CurrentUserController {
     }
 
     @PatchMapping("/name")
-    public NameResponse changeName(@CurrentUserId Long userId, @Valid @RequestBody ChangeNameRequest request) {
+    public NameResponse changeName(@CurrentUserId @Parameter(hidden = true) Long userId, @Valid @RequestBody ChangeNameRequest request) {
         return users.changeName(userId, request.name());
     }
 
     @GetMapping("/onboarding")
-    public OnboardingResponse getOnboarding(@CurrentUserId Long userId) {
+    public OnboardingResponse getOnboarding(@CurrentUserId @Parameter(hidden = true) Long userId) {
         return users.getOnboarding(userId);
     }
 
     @PutMapping("/onboarding")
     public OnboardingResponse saveOnboarding(
-            @CurrentUserId Long userId, @Valid @RequestBody SaveOnboardingRequest request) {
+            @CurrentUserId @Parameter(hidden = true) Long userId, @Valid @RequestBody SaveOnboardingRequest request) {
         return users.saveOnboarding(userId, request);
     }
 }
