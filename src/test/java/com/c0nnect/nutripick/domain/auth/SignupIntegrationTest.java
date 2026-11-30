@@ -161,7 +161,8 @@ class SignupIntegrationTest {
         ResultActions result = signup(email, PASSWORD, token);
         int status = result.andReturn().getResponse().getStatus();
         if (status == 409) {
-            result.andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"));
+            result.andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                    .andExpect(jsonPath("$.details.fieldErrors[0].field").value("email"));
         }
         return status;
     }

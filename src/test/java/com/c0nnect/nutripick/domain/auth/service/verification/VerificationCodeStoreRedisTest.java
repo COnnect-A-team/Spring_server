@@ -93,7 +93,13 @@ class VerificationCodeStoreRedisTest {
         assertThat(redis.opsForHash().get(prefix + "active", "attempts")).isEqualTo("0");
         String wrong = delivery.code().equals("123456") ? "123457" : "123456";
         for (int i = 0; i < 5; i++) {
-            expect(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE, () -> store.exchange(email, wrong));
+            assertThatThrownBy(() -> store.exchange(email, wrong))
+                    .isInstanceOfSatisfying(CustomException.class, failure -> {
+                        assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+                        assertThat(failure.getDetails()).isEqualTo(Map.of("fieldErrors", List.of(Map.of(
+                                "field", "token", "message", "이메일 인증번호가 올바르지 않습니다."
+                        ))));
+                    });
         }
         expect(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE, () -> store.exchange(email, delivery.code()));
 

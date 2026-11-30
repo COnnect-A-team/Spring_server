@@ -86,11 +86,22 @@ public class User {
     }
 
     public void updateOnboarding(String name, boolean completed, List<NutrientSelection> selections) {
+        if (selections.size() != 2) {
+            throw CustomException.forField(ErrorCode.UNPROCESSABLE_ENTITY, "nutrientPreferences",
+                    "영양소를 두 개 선택해 주세요.");
+        }
         Set<String> codes = selections.stream().map(selection -> selection.nutrientCode().code()).collect(Collectors.toSet());
+        if (codes.size() != 2) {
+            throw CustomException.forField(ErrorCode.UNPROCESSABLE_ENTITY, "nutrientPreferences[1].nutrientCode",
+                    "서로 다른 영양소를 선택해 주세요.");
+        }
+        Set<Integer> validOrder = Set.of(1, 2);
         Set<Integer> order = selections.stream().map(NutrientSelection::selectionOrder).collect(Collectors.toSet());
-        if (selections.size() != 2 || codes.size() != 2 || !order.equals(Set.of(1, 2))) {
-            throw new CustomException(ErrorCode.UNPROCESSABLE_ENTITY,
-                    Map.of("nutrientPreferences", "서로 다른 영양소 두 개에 선택 순서 1과 2를 지정해 주세요."));
+        if (!order.equals(validOrder)) {
+            int invalidIndex = validOrder.contains(selections.getFirst().selectionOrder()) ? 1 : 0;
+            throw CustomException.forField(ErrorCode.UNPROCESSABLE_ENTITY,
+                    "nutrientPreferences[" + invalidIndex + "].selectionOrder",
+                    "선택 순서 1과 2를 각각 한 번씩 지정해 주세요.");
         }
 
         changeName(name);

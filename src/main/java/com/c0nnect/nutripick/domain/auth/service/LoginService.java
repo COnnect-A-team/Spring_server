@@ -9,6 +9,7 @@ import com.c0nnect.nutripick.domain.user.dto.response.UserResponse;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import com.c0nnect.nutripick.global.security.AccessTokenIssuer;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,7 +34,7 @@ public class LoginService {
     public LoginResponse login(LoginRequest request) {
         User user = authenticate(request);
         if (!user.isEmailVerified()) {
-            throw new CustomException(ErrorCode.FORBIDDEN);
+            throw new CustomException(ErrorCode.FORBIDDEN, Map.of("reason", "EMAIL_VERIFICATION_REQUIRED"));
         }
         return new LoginResponse(accessTokens.issue(user.getId()), refreshTokens.issue(user.getId()),
                 AccessTokenIssuer.LIFETIME.toSeconds(), UserResponse.from(user));

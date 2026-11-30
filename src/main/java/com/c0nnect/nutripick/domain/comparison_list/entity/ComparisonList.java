@@ -71,10 +71,16 @@ public class ComparisonList {
         basisValue = basisValue.setScale(3, RoundingMode.DOWN);
 
         if(basisValue.precision() > 10){
-            throw new CustomException(ErrorCode.INVALID_REQUEST);
+                    throw CustomException.forField(
+                            ErrorCode.INVALID_REQUEST,"basis.value", "비교 기준량은 9,999,999.999 이하여야 합니다."
+                    );
         }
 
-        if(basisValue.signum() != 1 ){throw new CustomException(ErrorCode.INVALID_REQUEST);}
+        if(basisValue.signum() != 1 ){
+                throw CustomException.forField(
+                        ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 0보다 커야합니다."
+            );
+        }
 
         if(basisUnit == null){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
