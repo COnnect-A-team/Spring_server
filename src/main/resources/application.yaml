@@ -14,6 +14,8 @@ spring:
       "[mail.smtp.writetimeout]": 5000
 
 nutripick:
+  google:
+    client-id: ${NUTRIPICK_GOOGLE_CLIENT_ID:}
   mail:
     send-limit-per-10-minutes: ${NUTRIPICK_MAIL_SEND_LIMIT_PER_10_MINUTES:10}
   jwt:
