@@ -19,6 +19,10 @@ public class RefreshTokenStore {
     private static final Duration LIFETIME = Duration.ofDays(14);
     private static final String KEY_PREFIX = "auth:refresh-token:";
     private static final Pattern TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final DefaultRedisScript<Long> REVOKE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            return redis.call('DEL', KEYS[1])
+            """, Long.class);
     private static final DefaultRedisScript<Long> ROTATE = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) ~= ARGV[1] or redis.call('PTTL', KEYS[1]) <= 0 then
                 return 0
@@ -42,14 +46,23 @@ public class RefreshTokenStore {
     }
 
     public long ownerOf(String token) {
-        if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
-            throw new CustomException(ErrorCode.UNAUTHORIZED);
-        }
+        String key = keyFor(token);
         try {
-            String owner = redis.opsForValue().get(KEY_PREFIX + token);
+            String owner = redis.opsForValue().get(key);
             if (owner == null) throw new CustomException(ErrorCode.UNAUTHORIZED);
             return Long.parseLong(owner);
         } catch (DataAccessException | NumberFormatException unavailable) {
+            throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    public void revoke(String token, long ownerId) {
+        String key = keyFor(token);
+        try {
+            Long deleted = redis.execute(REVOKE, List.of(key), Long.toString(ownerId));
+            if (Long.valueOf(0).equals(deleted)) throw new CustomException(ErrorCode.UNAUTHORIZED);
+            if (!Long.valueOf(1).equals(deleted)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        } catch (DataAccessException unavailable) {
             throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         }
     }
@@ -65,6 +78,13 @@ public class RefreshTokenStore {
         } catch (DataAccessException unavailable) {
             throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         }
+    }
+
+    private String keyFor(String token) {
+        if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
+        }
+        return KEY_PREFIX + token;
     }
 
     private String generateToken() {
