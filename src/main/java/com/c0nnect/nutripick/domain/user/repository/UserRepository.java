@@ -11,8 +11,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
-    Optional<User> findByGoogleId(String googleId);
-
     @EntityGraph(attributePaths = "nutrientPreferences")
     Optional<User> findWithPreferencesById(Long id);
 
@@ -35,6 +33,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<User> findTop2ForSignupByEmailStartingWithAndEmailIgnoreCase(String prefix, String email);
+
+    Optional<User> findByGoogleId(String googleId);
 
     private static String localPrefix(String email) {
         return email.substring(0, email.lastIndexOf('@') + 1);

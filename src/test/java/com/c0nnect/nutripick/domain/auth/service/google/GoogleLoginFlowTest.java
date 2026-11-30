@@ -38,6 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -70,6 +71,7 @@ class GoogleLoginFlowTest {
     @Autowired JsonMapper json;
     @Autowired UserRepository users;
     @Autowired RSAKey key;
+    @Autowired JdbcTemplate jdbc;
     @MockitoBean RefreshTokenStore refreshTokens;
     private MockMvc mvc;
 
@@ -108,6 +110,19 @@ class GoogleLoginFlowTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"));
         assertThat(users.findById(local.getId()).orElseThrow().getGoogleId()).isNull();
         assertThat(users.findByGoogleId("new-subject")).isEmpty();
+        verifyNoInteractions(refreshTokens);
+    }
+
+    @Test
+    void previouslyLinkedUnverifiedAccountCannotStartASession() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = subject + "@example.com";
+        User account = users.saveAndFlush(User.createLocal(email, "legacy-hash", "기존 사용자"));
+        jdbc.update("update users set google_id = ? where id = ?", subject, account.getId());
+
+        login(sign(claims(subject, email), key)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.details.reason").value("EMAIL_VERIFICATION_REQUIRED"));
+        assertThat(users.findById(account.getId()).orElseThrow().isEmailVerified()).isFalse();
         verifyNoInteractions(refreshTokens);
     }
 
