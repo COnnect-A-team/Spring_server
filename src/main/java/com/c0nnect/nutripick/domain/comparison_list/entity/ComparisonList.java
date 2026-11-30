@@ -72,7 +72,7 @@ public class ComparisonList {
 
         if(basisValue.precision() > 10){
                     throw CustomException.forField(
-                            ErrorCode.INVALID_REQUEST,"basis.value", "비교 기준량은 최대 10자리입니다."
+                            ErrorCode.INVALID_REQUEST,"basis.value", "비교 기준량은 9,999,999.999 이하여야 합니다."
                     );
         }
 
