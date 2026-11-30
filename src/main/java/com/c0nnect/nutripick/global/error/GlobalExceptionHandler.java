@@ -129,10 +129,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 return null;
             }
 
-            String field = mappingException.getPath().stream()
+            String field = mappingException.getPath().stream() // 오류 발생 필드 경로 문자열 생성
                     .map(reference -> {
-                        String fieldName = reference.getPropertyName();
-                        String index = reference.getIndex() >= 0
+                        String fieldName = reference.getPropertyName(); // 배열,리스트 인덱스 부분은 필드명이 null
+                        String index = reference.getIndex() >= 0 // 일반 객체 필드일 경우 -1, 배열/리스트면 0 이상 반환
                                 ? "[" + reference.getIndex() + "]"
                                 : "";
                         if (fieldName == null || fieldName.isBlank()) {
@@ -156,7 +156,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             )));
         }
 
-        if (exception instanceof HandlerMethodValidationException validationException) { // 컨트롤러 메서드 파라미터 오류
+        if (exception instanceof HandlerMethodValidationException validationException) { // 컨트롤러 메서드 입력값, 반환값 검증에 실패한 경우
             if (validationException.isForReturnValue()) {
                 return null;
             }
@@ -164,8 +164,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             List<Map<String, String>> fieldErrors =
                     validationException.getParameterValidationResults().stream()
                             .flatMap(result -> {
-                                var parameter = result.getMethodParameter();
-                                String parameterName = Objects.requireNonNullElse(
+                                var parameter = result.getMethodParameter(); // 메서드 파라미터 메타데이터(이름, 타입, 어노테이션 등)
+                                String parameterName = Objects.requireNonNullElse( // 변수명
                                         parameter.getParameterName(),
                                         "arg" + parameter.getParameterIndex()
                                 );
