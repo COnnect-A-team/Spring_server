@@ -19,6 +19,11 @@ nutripick:
   jwt:
     secret: ${NUTRIPICK_JWT_SECRET}
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 ---
 spring:
   config:
@@ -32,3 +37,9 @@ spring:
     init:
       mode: always
       platform: postgresql
+
+springdoc: # local에서만 swagger 사용 가능
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

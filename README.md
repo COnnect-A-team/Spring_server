@@ -68,6 +68,25 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 
 로그에 `Started NutripickApplication`이 표시되면 서버가 실행된 것입니다. 서버를 종료할 때는 터미널에서 `Ctrl + C`를 누릅니다.
 
+## Swagger UI에서 API 호출
+
+1. [로컬 서버 실행](#로컬-서버-실행) 순서대로 `local` 프로필에서 서버를 시작합니다.
+2. 브라우저에서 [Swagger UI](http://localhost:8080/swagger-ui.html)를 엽니다. [OpenAPI JSON](http://localhost:8080/v3/api-docs)에서도 명세를 확인할 수 있습니다.
+3. `POST /api/v1/auth/login`에서 **Try it out**을 누릅니다. 이메일 인증을 마친 계정의 `email`과 `password`를 입력하고 **Execute**를 누른 뒤 응답의 `accessToken` 값을 복사합니다. 계정이 없으면 [인증 API](#인증-api)의 1~3단계로 가입합니다.
+4. 화면 위쪽의 **Authorize**를 눌러 `bearerAuth` 입력란에 `accessToken` 값만 붙여 넣고 **Authorize**를 누릅니다. Swagger UI가 보호 API 요청에 `Authorization: Bearer <token>` 헤더를 추가합니다.
+5. `POST /api/v1/comparison-lists`에서 **Try it out**을 누르고 아래 JSON을 입력한 뒤 **Execute**를 누릅니다. `200 OK`와 응답의 `listId`를 확인합니다.
+
+```json
+{
+  "basis": {"value": 100, "unit": "g"},
+  "nutrients": [
+    {"nutrientCode": "protein", "priority": "HIGH", "direction": "HIGHER"}
+  ]
+}
+```
+
+예시처럼 `nutrients`를 직접 보내면 온보딩 영양소를 저장하기 전에도 비교 목록을 생성할 수 있습니다. 토큰 없이 보호 API를 호출하면 `401 UNAUTHORIZED`를 반환합니다.
+
 ## 인증 API
 
 | 순서 | 메서드와 경로 | 요청 및 결과 |
@@ -96,7 +115,7 @@ Access Token은 1시간 동안 유효한 JWT이고, Refresh Token은 Redis에 14
 curl -H "Authorization: Bearer ${ACCESS_TOKEN}" http://localhost:8080/api/v1/users/me
 ```
 
-보안 설정은 위의 공개 POST 네 개와 명세상 공개인 `POST /api/v1/auth/google`, `POST /api/v1/auth/password-reset/request`, `POST /api/v1/auth/password-reset/confirm`에 익명 접근을 허용합니다. 그 밖의 경로는 기본적으로 인증을 요구합니다. Google 로그인·비밀번호 재설정·로그아웃 컨트롤러는 별도 작업입니다.
+보안 설정은 위의 공개 POST 네 개와 명세상 공개인 `POST /api/v1/auth/google`, `POST /api/v1/auth/password-reset/request`, `POST /api/v1/auth/password-reset/confirm`에 익명 접근을 허용합니다. Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화되며 로그인 없이 열 수 있습니다. 그 밖의 경로는 기본적으로 인증을 요구합니다. Google 로그인·비밀번호 재설정·로그아웃 컨트롤러는 별도 작업입니다.
 
 보호 API에 토큰이 없거나 만료·검증 실패·Refresh Token 사용인 경우 `401 UNAUTHORIZED`를 반환합니다. 인증된 사용자가 필요한 권한을 갖지 못하면 `403 FORBIDDEN`을 반환합니다. 자체 로그인에서는 자격 증명이 일치하지만 이메일이 미인증인 경우에도 403을 반환합니다.
 
