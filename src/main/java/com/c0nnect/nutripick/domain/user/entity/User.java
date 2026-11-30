@@ -74,6 +74,15 @@ public class User {
         this.name = name;
     }
 
+    public boolean canResetPassword() {
+        return emailVerified && passwordHash != null && googleId == null;
+    }
+
+    public void resetPassword(String encodedPassword) {
+        if (!canResetPassword()) throw new IllegalStateException("Account has no verified local password");
+        this.passwordHash = encodedPassword;
+    }
+
     public void changeName(String name) {
         this.name = name;
     }
