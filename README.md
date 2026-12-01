@@ -129,6 +129,8 @@ Content-Type: application/json
 
 본문에 토큰이 없거나 공백이면 `400 INVALID_REQUEST`, 만료되거나 이미 사용한 토큰이면 `401 UNAUTHORIZED`, Redis를 사용할 수 없으면 `503 SERVICE_UNAVAILABLE`을 반환합니다.
 
+현재 기기의 로그인 세션을 종료하려면 [로그아웃 API](docs/auth/logout.md)에 Access Token과 가장 최근에 받은 Refresh Token을 보냅니다.
+
 보안 설정은 회원가입, 이메일 인증, 자체 로그인, 토큰 재발급과 명세에 정의된 Google 로그인 및 비밀번호 재설정 경로의 POST 요청에 익명 접근을 허용합니다. Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화되며 로그인 없이 열 수 있습니다. 그 밖의 경로는 기본적으로 인증을 요구합니다.
 
 보호 API에 토큰이 없거나 만료·검증 실패·Refresh Token 사용인 경우 `401 UNAUTHORIZED`를 반환합니다. 인증된 사용자가 필요한 권한을 갖지 못하면 `403 FORBIDDEN`을 반환합니다. 자체 로그인에서는 자격 증명이 일치하지만 이메일이 미인증인 경우에도 403을 반환합니다.
