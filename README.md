@@ -62,6 +62,8 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 
 실제 메일 서버는 제공자의 SMTP 포트와 인증 및 TLS 설정을 따릅니다. 인증이 필요하면 `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`와 해당 제공자의 `spring.mail.properties`를 설정합니다.
 
+같은 메일 설정으로 자체 계정의 비밀번호를 재설정할 수 있습니다. 비밀번호 변경이 저장되면 모든 기기에서 다시 로그인해야 합니다. [비밀번호 재설정 API](docs/auth/password-reset.md)
+
 ### 4. Spring Boot 서버 실행
 
 ```bash
@@ -135,7 +137,7 @@ Content-Type: application/json
 
 보안 설정은 회원가입, 이메일 인증, 자체 로그인, 토큰 재발급과 명세에 정의된 Google 로그인 및 비밀번호 재설정 경로의 POST 요청에 익명 접근을 허용합니다. Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화되며 로그인 없이 열 수 있습니다. 그 밖의 경로는 기본적으로 인증을 요구합니다.
 
-보호 API에 토큰이 없거나 만료·검증 실패·Refresh Token 사용인 경우 `401 UNAUTHORIZED`를 반환합니다. 인증된 사용자가 필요한 권한을 갖지 못하면 `403 FORBIDDEN`을 반환합니다. 자체 로그인에서는 자격 증명이 일치하지만 이메일이 미인증인 경우에도 403을 반환합니다.
+보호 API는 유효한 Access Token이 없거나 계정이 삭제됐거나 토큰의 세션 버전이 계정과 다르면 `401 UNAUTHORIZED`를 반환합니다. DB 장애로 세션 버전을 확인할 수 없으면 `503 SERVICE_UNAVAILABLE`를 반환합니다. 이 경우 클라이언트는 보관한 토큰을 유지하고 잠시 후 같은 요청을 재시도할 수 있습니다. 인증된 사용자가 필요한 권한을 갖지 못하면 `403 FORBIDDEN`을 반환합니다. 자체 로그인에서는 자격 증명이 일치하지만 이메일이 미인증인 경우에도 403을 반환합니다.
 
 ## 사용자 API
 
@@ -161,7 +163,7 @@ Content-Type: application/json
 
 이름은 공백만으로 구성할 수 없고 최대 100자입니다. 영양소 코드는 앞뒤 공백을 제거하고 소문자로 저장하며 최대 50자입니다. 우선순위는 `LOW`, `NORMAL`, `HIGH` 중 하나이며 생략하면 `NORMAL`입니다. 방향은 `HIGHER`와 `LOWER`를 지원합니다.
 
-잘못된 요청 필드에는 `400 INVALID_REQUEST`를 반환합니다. 온보딩에는 서로 다른 영양소 두 개를 순서 1과 2로 저장해야 합니다. 개수, 중복 또는 순서가 이 조건에 맞지 않으면 `422 UNPROCESSABLE_ENTITY`를 반환하며 기존 값이 유지됩니다. 유효한 토큰에 해당하는 계정이 없으면 `404 NOT_FOUND`를 반환합니다.
+잘못된 요청 필드에는 `400 INVALID_REQUEST`를 반환합니다. 온보딩에는 서로 다른 영양소 두 개를 순서 1과 2로 저장해야 합니다. 개수, 중복 또는 순서가 이 조건에 맞지 않으면 `422 UNPROCESSABLE_ENTITY`를 반환하며 기존 값이 유지됩니다.
 
 ## 테스트
 

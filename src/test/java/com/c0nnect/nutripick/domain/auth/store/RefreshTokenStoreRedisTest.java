@@ -2,7 +2,10 @@ package com.c0nnect.nutripick.domain.auth.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.c0nnect.nutripick.domain.auth.store.RefreshTokenStore.Credentials;
+import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import java.security.SecureRandom;
@@ -38,7 +41,7 @@ class RefreshTokenStoreRedisTest {
         connection = new LettuceConnectionFactory("127.0.0.1", port);
         connection.afterPropertiesSet();
         redis = new StringRedisTemplate(connection);
-        store = new RefreshTokenStore(redis);
+        store = new RefreshTokenStore(redis, mock(UserRepository.class));
     }
 
     @AfterEach
@@ -49,7 +52,8 @@ class RefreshTokenStoreRedisTest {
     @Test
     void concurrentRotationsHaveOneWinnerAndKeepTheOriginalExpiry() throws Exception {
         long owner = 42L;
-        String original = store.issue(owner);
+        var session = new Credentials(owner, 3);
+        String original = store.issue(owner, session.version());
         String originalKey = KEY_PREFIX + original;
         var successors = new ConcurrentLinkedQueue<String>();
         try {
@@ -61,7 +65,7 @@ class RefreshTokenStoreRedisTest {
             Callable<Void> rotate = () -> {
                 start.await(5, TimeUnit.SECONDS);
                 try {
-                    successors.add(store.rotate(original, owner));
+                    successors.add(store.rotate(original, session));
                 } catch (CustomException rejected) {
                     assertThat(rejected.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED);
                 }
@@ -76,10 +80,10 @@ class RefreshTokenStoreRedisTest {
 
             assertThat(successors).hasSize(1);
             String successor = successors.element();
-            assertThat(store.ownerOf(successor)).isEqualTo(owner);
+            assertThat(store.sessionOf(successor)).isEqualTo(session);
             assertThat(redis.execute(EXPIRY_TIME, List.of(KEY_PREFIX + successor))).isEqualTo(deadline);
             assertThat(redis.hasKey(originalKey)).isFalse();
-            assertThatThrownBy(() -> successors.add(store.rotate(original, owner))).isInstanceOfSatisfying(
+            assertThatThrownBy(() -> successors.add(store.rotate(original, session))).isInstanceOfSatisfying(
                     CustomException.class, error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
         } finally {
             redis.delete(originalKey);
@@ -90,6 +94,7 @@ class RefreshTokenStoreRedisTest {
     @Test
     void rotatesExistingSessionsOnlyForTheirOwnerAndRejectsExpiredSessions() {
         long owner = 7L;
+        var session = new Credentials(owner, 0);
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         String original = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -97,14 +102,14 @@ class RefreshTokenStoreRedisTest {
         redis.opsForValue().set(key, Long.toString(owner), Duration.ofMinutes(1));
         String replacement = null;
         try {
-            assertThat(store.ownerOf(original)).isEqualTo(owner);
-            assertThatThrownBy(() -> store.rotate(original, owner + 1))
+            assertThat(store.sessionOf(original)).isEqualTo(session);
+            assertThatThrownBy(() -> store.rotate(original, new Credentials(owner + 1, 0)))
                     .isInstanceOfSatisfying(CustomException.class,
                             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
-            replacement = store.rotate(original, owner);
+            replacement = store.rotate(original, session);
             assertThat(redis.expire(KEY_PREFIX + replacement, Duration.ZERO)).isTrue();
             String expired = replacement;
-            assertThatThrownBy(() -> store.ownerOf(expired))
+            assertThatThrownBy(() -> store.sessionOf(expired))
                     .isInstanceOfSatisfying(CustomException.class,
                             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
         } finally {

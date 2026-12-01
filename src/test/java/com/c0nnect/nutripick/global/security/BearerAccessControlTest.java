@@ -1,6 +1,10 @@
 package com.c0nnect.nutripick.global.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.json.JsonCompareMode.STRICT;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -8,11 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import javax.crypto.KeyGenerator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -22,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -35,6 +43,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,8 +57,14 @@ class BearerAccessControlTest {
     @Autowired MockMvc mvc;
     @Autowired AccessTokenIssuer issuer;
     @Autowired JwtEncoder encoder;
+    @MockitoBean UserRepository users;
     @Autowired WebApplicationContext context;
     @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
+
+    @BeforeEach
+    void existingUserHasInitialSessionVersion() {
+        when(users.findSessionVersionById(7L)).thenReturn(Optional.of(0L));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"signup", "email-verification/send", "email-verification/confirm",
@@ -74,7 +89,7 @@ class BearerAccessControlTest {
     void currentUserIdComesFromIssuedToken() throws Exception {
         var result = mvc.perform(get("/test/bearer/identity")
                         .queryParam("userId", "99")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuer.issue(7L)))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuer.issue(7L, 0L)))
                 .andExpect(status().isOk())
                 .andExpect(content().string("7"))
                 .andReturn();
@@ -93,9 +108,37 @@ class BearerAccessControlTest {
     @Test
     void accessDeniedForAuthenticatedUserReturnsCommonForbiddenResponse() throws Exception {
         mvc.perform(get("/test/bearer/denied")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuer.issue(7L)))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuer.issue(7L, 0L)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void legacyTokenRequiresAnExistingAccountAtVersionZero() throws Exception {
+        String token = sign(encoder, claims -> {});
+        mvc.perform(get("/test/bearer/identity").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(content().string("7"));
+        when(users.findSessionVersionById(7L)).thenReturn(Optional.empty());
+        expectInvalidToken(token);
+    }
+
+    @Test
+    void sessionLookupOutageReturns503AndTheSameTokenWorksAfterRecovery() throws Exception {
+        String token = issuer.issue(7L, 0L);
+        when(users.findSessionVersionById(7L))
+                .thenThrow(new QueryTimeoutException("session version lookup timed out"))
+                .thenReturn(Optional.of(0L));
+
+        expectInvalidToken(sign(encoder, claims -> claims.issuer("other")));
+        verify(users, never()).findSessionVersionById(7L);
+        mvc.perform(get("/test/bearer/identity").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(content().json("""
+                        {"code":"SERVICE_UNAVAILABLE","message":"서버가 일시적으로 요청을 처리할 수 없습니다.","details":null}
+                        """, STRICT));
+        mvc.perform(get("/test/bearer/identity").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(content().string("7"));
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.c0nnect.nutripick.domain.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -16,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.c0nnect.nutripick.domain.auth.dto.request.LoginRequest;
 import com.c0nnect.nutripick.domain.auth.store.RefreshTokenStore;
+import com.c0nnect.nutripick.domain.auth.store.RefreshTokenStore.Credentials;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
@@ -102,8 +104,9 @@ class LoginFlowTest {
     void refreshRotatesTheTokenAndIssuesANewAccessTokenForTheOwner() throws Exception {
         User owner = createUser(true);
         when(refreshTokens.issue(owner.getId())).thenReturn(ORIGINAL_REFRESH_TOKEN);
-        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(owner.getId());
-        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, owner.getId())).thenReturn(REPLACEMENT_REFRESH_TOKEN);
+        var session = new Credentials(owner.getId(), owner.getSessionVersion());
+        when(refreshTokens.sessionOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(session);
+        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, session)).thenReturn(REPLACEMENT_REFRESH_TOKEN);
 
         String loginBody = login(owner.getEmail(), PASSWORD)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -133,7 +136,7 @@ class LoginFlowTest {
 
     @Test
     void refreshRejectsUnknownTokensAndReportsUnavailableStorage() throws Exception {
-        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN))
+        when(refreshTokens.sessionOf(ORIGINAL_REFRESH_TOKEN))
                 .thenThrow(new CustomException(ErrorCode.UNAUTHORIZED))
                 .thenThrow(new CustomException(ErrorCode.SERVICE_UNAVAILABLE));
 
@@ -141,7 +144,7 @@ class LoginFlowTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
-        verify(refreshTokens, never()).rotate(anyString(), anyLong());
+        verify(refreshTokens, never()).rotate(anyString(), any(Credentials.class));
     }
 
     @Test
@@ -149,20 +152,22 @@ class LoginFlowTest {
         User deleted = createUser(true);
         users.deleteById(deleted.getId());
         User unverified = createUser(false);
-        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(deleted.getId(), unverified.getId());
+        when(refreshTokens.sessionOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(
+                new Credentials(deleted.getId(), 0), new Credentials(unverified.getId(), 0));
 
         refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-        verify(refreshTokens, never()).rotate(anyString(), anyLong());
+        verify(refreshTokens, never()).rotate(anyString(), any(Credentials.class));
     }
 
     @Test
     void refreshReturnsNoNewTokensWhenRotationFails() throws Exception {
         User owner = createUser(true);
-        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(owner.getId());
-        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, owner.getId()))
+        var session = new Credentials(owner.getId(), owner.getSessionVersion());
+        when(refreshTokens.sessionOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(session);
+        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, session))
                 .thenThrow(new CustomException(ErrorCode.UNAUTHORIZED))
                 .thenThrow(new CustomException(ErrorCode.SERVICE_UNAVAILABLE));
 

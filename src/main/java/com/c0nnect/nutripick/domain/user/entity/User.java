@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -43,6 +44,10 @@ public class User {
 
     @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "session_version", nullable = false)
+    @ColumnDefault("0")
+    private long sessionVersion;
 
     @Column(name = "google_id")
     private String googleId;
@@ -73,6 +78,16 @@ public class User {
         this.email = email;
         this.passwordHash = passwordHash;
         this.name = name;
+    }
+
+    public boolean canResetPassword() {
+        return emailVerified && passwordHash != null && googleId == null;
+    }
+
+    public void resetPassword(String encodedPassword) {
+        if (!canResetPassword()) throw new IllegalStateException("Account has no verified local password");
+        this.passwordHash = encodedPassword;
+        this.sessionVersion = Math.incrementExact(sessionVersion);
     }
 
     public void changeName(String name) {
