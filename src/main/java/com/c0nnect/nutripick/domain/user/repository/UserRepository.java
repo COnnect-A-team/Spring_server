@@ -11,6 +11,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+    boolean existsByIdAndEmailVerifiedTrue(Long id);
+
     @EntityGraph(attributePaths = "nutrientPreferences")
     Optional<User> findWithPreferencesById(Long id);
 

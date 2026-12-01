@@ -5,27 +5,91 @@ import com.c0nnect.nutripick.global.error.ErrorCode;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class RefreshTokenStore {
     private static final Duration LIFETIME = Duration.ofDays(14);
+    private static final String KEY_PREFIX = "auth:refresh-token:";
+    private static final Pattern TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final DefaultRedisScript<Long> REVOKE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            return redis.call('DEL', KEYS[1])
+            """, Long.class);
+    private static final DefaultRedisScript<Long> ROTATE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] or redis.call('PTTL', KEYS[1]) <= 0 then
+                return 0
+            end
+            -- Renaming transfers the original expiry and consumes the old token in the same operation.
+            if redis.call('RENAMENX', KEYS[1], KEYS[2]) == 0 then return -1 end
+            return 1
+            """, Long.class);
     private final SecureRandom random = new SecureRandom();
     private final StringRedisTemplate redis;
 
     public String issue(long userId) {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = generateToken();
         try {
-            redis.opsForValue().set("auth:refresh-token:" + token, Long.toString(userId), LIFETIME);
+            Boolean stored = redis.opsForValue().setIfAbsent(KEY_PREFIX + token, Long.toString(userId), LIFETIME);
+            if (!Boolean.TRUE.equals(stored)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         } catch (DataAccessException unavailable) {
             throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         }
         return token;
+    }
+
+    public long ownerOf(String token) {
+        String key = keyFor(token);
+        try {
+            String owner = redis.opsForValue().get(key);
+            if (owner == null) throw new CustomException(ErrorCode.UNAUTHORIZED);
+            return Long.parseLong(owner);
+        } catch (DataAccessException | NumberFormatException unavailable) {
+            throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    public void revoke(String token, long ownerId) {
+        String key = keyFor(token);
+        try {
+            Long deleted = redis.execute(REVOKE, List.of(key), Long.toString(ownerId));
+            if (Long.valueOf(0).equals(deleted)) throw new CustomException(ErrorCode.UNAUTHORIZED);
+            if (!Long.valueOf(1).equals(deleted)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        } catch (DataAccessException unavailable) {
+            throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    public String rotate(String previousToken, long ownerId) {
+        String nextToken = generateToken();
+        try {
+            Long result = redis.execute(ROTATE, List.of(KEY_PREFIX + previousToken, KEY_PREFIX + nextToken),
+                    Long.toString(ownerId));
+            if (Long.valueOf(0).equals(result)) throw new CustomException(ErrorCode.UNAUTHORIZED);
+            if (!Long.valueOf(1).equals(result)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+            return nextToken;
+        } catch (DataAccessException unavailable) {
+            throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private String keyFor(String token) {
+        if (token == null || !TOKEN_FORMAT.matcher(token).matches()) {
+            throw new CustomException(ErrorCode.UNAUTHORIZED);
+        }
+        return KEY_PREFIX + token;
+    }
+
+    private String generateToken() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

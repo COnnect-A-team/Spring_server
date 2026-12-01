@@ -98,6 +98,7 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 | 3 | `POST /api/v1/auth/signup` | `email`, `password`, `name`, `signupToken`을 보냅니다. 서버가 토큰과 이메일을 확인한 뒤 계정을 저장합니다. 성공 응답은 `201`이며 `userId`, `email`, `emailVerified: true`, `requiresEmailVerification: false`를 반환합니다. |
 | 4 | `POST /api/v1/auth/login` | `email`, `password`로 로그인합니다. `accessToken`, `refreshToken`, `expiresIn`(초), `user`를 반환합니다. |
 | 5 | `GET /api/v1/users/me` | Access Token에 담긴 사용자 ID로 본인의 계정 정보를 조회합니다. |
+| 6 | `POST /api/v1/auth/refresh` | JSON 본문에 `refreshToken`을 보내면 새 `accessToken`, `refreshToken`, `expiresIn`(초)을 반환합니다. |
 
 POST 요청의 본문은 JSON입니다. 이메일의 `@` 앞부분은 대소문자를 구분하고, 도메인은 대소문자를 구분하지 않습니다.
 
@@ -117,13 +118,28 @@ Access Token은 1시간 동안 유효한 JWT이고, Refresh Token은 Redis에 14
 curl -H "Authorization: Bearer ${ACCESS_TOKEN}" http://localhost:8080/api/v1/users/me
 ```
 
-보안 설정은 위의 공개 POST 네 개와 명세상 공개인 `POST /api/v1/auth/google`, `POST /api/v1/auth/password-reset/request`, `POST /api/v1/auth/password-reset/confirm`에 익명 접근을 허용합니다. Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화되며 로그인 없이 열 수 있습니다. 그 밖의 경로는 기본적으로 인증을 요구합니다. Google 로그인·비밀번호 재설정·로그아웃 컨트롤러는 별도 작업입니다.
+재발급 요청에는 `Authorization` 헤더를 생략하고 가장 최근에 받은 Refresh Token을 보냅니다.
+
+```http
+POST /api/v1/auth/refresh
+Content-Type: application/json
+
+{"refreshToken": "<로그인 또는 직전 재발급에서 받은 값>"}
+```
+
+성공하면 `200`과 `{"accessToken":"…","refreshToken":"…","expiresIn":3600}`을 반환합니다. 클라이언트는 두 토큰을 함께 교체합니다. 서버는 사용한 Refresh Token을 즉시 폐기합니다. 새 Refresh Token의 만료 시각은 최초 로그인 시점으로부터 14일 후입니다. 같은 토큰으로 동시에 요청하면 한 건만 성공하므로, 여러 API 호출에서 재발급이 필요할 때는 하나의 재발급 요청 결과를 공유합니다.
+
+본문에 토큰이 없거나 공백이면 `400 INVALID_REQUEST`, 만료되거나 이미 사용한 토큰이면 `401 UNAUTHORIZED`, Redis를 사용할 수 없으면 `503 SERVICE_UNAVAILABLE`을 반환합니다.
+
+현재 기기의 로그인 세션을 종료하려면 [로그아웃 API](docs/auth/logout.md)에 Access Token과 가장 최근에 받은 Refresh Token을 보냅니다.
+
+보안 설정은 회원가입, 이메일 인증, 자체 로그인, 토큰 재발급과 명세에 정의된 Google 로그인 및 비밀번호 재설정 경로의 POST 요청에 익명 접근을 허용합니다. Swagger UI와 OpenAPI 문서는 `local` 프로필에서만 활성화되며 로그인 없이 열 수 있습니다. 그 밖의 경로는 기본적으로 인증을 요구합니다.
 
 보호 API에 토큰이 없거나 만료·검증 실패·Refresh Token 사용인 경우 `401 UNAUTHORIZED`를 반환합니다. 인증된 사용자가 필요한 권한을 갖지 못하면 `403 FORBIDDEN`을 반환합니다. 자체 로그인에서는 자격 증명이 일치하지만 이메일이 미인증인 경우에도 403을 반환합니다.
 
 ## 사용자 API
 
-네 API 모두 로그인 응답의 Access Token을 요구합니다. 서버는 토큰으로 조회·수정할 계정을 결정합니다.
+네 API 모두 로그인 또는 재발급으로 받은 Access Token을 요구합니다. 서버는 토큰으로 조회·수정할 계정을 결정합니다.
 
 | 메서드와 경로 | 요청과 응답 |
 | --- | --- |
@@ -155,11 +171,11 @@ curl -H "Authorization: Bearer ${ACCESS_TOKEN}" http://localhost:8080/api/v1/use
 ./gradlew test
 ```
 
-인증번호와 가입 토큰의 일회성·만료·동시 사용까지 검증하려면 로컬 Redis를 실행하고 포트를 지정합니다.
+인증번호와 가입 토큰의 일회성·만료·동시 사용, Refresh Token 동시 교체와 만료 시각 보존까지 검증하려면 로컬 Redis를 실행하고 포트를 지정합니다.
 
 ```bash
 docker compose up -d redis
-NUTRIPICK_TEST_REDIS_PORT=6330 ./gradlew test --tests '*VerificationCodeStoreRedisTest' --rerun-tasks
+NUTRIPICK_TEST_REDIS_PORT=6330 ./gradlew test --tests '*VerificationCodeStoreRedisTest' --tests '*RefreshTokenStoreRedisTest' --rerun-tasks
 ```
 
 ## Docker 종료
