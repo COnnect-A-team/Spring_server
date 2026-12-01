@@ -2,6 +2,8 @@
 
 NutriPick 서버 프로젝트입니다. Spring Boot 애플리케이션은 로컬에서 실행하고, PostgreSQL과 Redis는 Docker로 실행합니다.
 
+Google 로그인은 ID 토큰으로 NutriPick 세션을 발급합니다. [Google 로그인 요청·응답 및 환경 설정](docs/auth/google-login.md)
+
 ## 준비물
 
 - Java 21

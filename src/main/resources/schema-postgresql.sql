@@ -7,3 +7,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_comparison_lists_user_name -- 같은 사용
     user_id,
     LOWER(REGEXP_REPLACE(list_name, '\s+', '', 'g'))
     );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_id ON users (google_id);

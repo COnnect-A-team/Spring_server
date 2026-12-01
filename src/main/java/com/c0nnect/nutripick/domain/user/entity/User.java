@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,7 +29,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
 @Getter
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(name = "uq_users_google_id", columnNames = "google_id"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User {
 
@@ -120,6 +121,13 @@ public class User {
 
     public static User createLocal(String email, String passwordHash, String name) {
         return new User(normalizeEmail(email), passwordHash, name);
+    }
+
+    public static User createGoogle(String subject, String email, String name) {
+        User user = new User(normalizeEmail(email), null, name);
+        user.googleId = subject;
+        user.verifyEmail();
+        return user;
     }
 
     public static String normalizeEmail(String email) {
