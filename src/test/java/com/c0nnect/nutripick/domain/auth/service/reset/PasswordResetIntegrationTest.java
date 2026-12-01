@@ -7,13 +7,17 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,12 +33,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -58,6 +68,7 @@ class PasswordResetIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StringRedisTemplate redis;
     @Autowired private JsonMapper json;
+    @Autowired private JwtEncoder jwtEncoder;
     @Autowired private WebApplicationContext context;
     @MockitoBean private JavaMailSender smtp;
     private MockMvc http;
@@ -90,6 +101,83 @@ class PasswordResetIntegrationTest {
         login(OLD).andExpect(status().isUnauthorized());
         login(NEW).andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isString());
         confirm(email, token, NEW).andExpect(status().isGone());
+    }
+
+    @Test
+    void passwordResetEndsEveryDeviceSessionOfOnlyTheRecoveredAccount() throws Exception {
+        insertLocalAccount();
+        String otherEmail = uniqueEmail();
+        insertLocalAccount(otherEmail);
+        Session firstDevice = sessionFrom(login(OLD));
+        Session secondDevice = sessionFrom(login(OLD));
+        Session rotated = sessionFrom(refresh(secondDevice.refreshToken()));
+        Session unrelated = sessionFrom(login(otherEmail, OLD));
+
+        confirm(email, receiveToken(), NEW).andExpect(status().isOk());
+
+        for (Session previous : List.of(firstDevice, secondDevice, rotated)) {
+            profile(previous.accessToken()).andExpect(status().isUnauthorized());
+            refresh(previous.refreshToken()).andExpect(status().isUnauthorized());
+        }
+        profile(unrelated.accessToken()).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(otherEmail));
+        Session renewedOther = sessionFrom(refresh(unrelated.refreshToken()));
+        profile(renewedOther.accessToken()).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(otherEmail));
+        login(OLD).andExpect(status().isUnauthorized());
+        Session fresh = sessionFrom(login(NEW));
+        http.perform(post("/api/v1/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + fresh.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("refreshToken", firstDevice.refreshToken()))))
+                .andExpect(status().isUnauthorized());
+        profile(fresh.accessToken()).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
+        Session renewed = sessionFrom(refresh(fresh.refreshToken()));
+        profile(renewed.accessToken()).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    void refreshRacingWithResetCannotLeaveAUsableSession() throws Exception {
+        insertLocalAccount();
+        Session before = sessionFrom(login(OLD));
+        String proof = receiveToken();
+        var start = new CyclicBarrier(2);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var rotation = workers.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return refresh(before.refreshToken());
+            });
+            assertThat(concurrentConfirm(proof, start)).isEqualTo(200);
+            ResultActions result = rotation.get(15, TimeUnit.SECONDS);
+            int statusCode = result.andReturn().getResponse().getStatus();
+            assertThat(statusCode).isIn(200, 401);
+            if (statusCode == 200) {
+                Session rotated = sessionFrom(result);
+                profile(rotated.accessToken()).andExpect(status().isUnauthorized());
+                refresh(rotated.refreshToken()).andExpect(status().isUnauthorized());
+            }
+        }
+        profile(before.accessToken()).andExpect(status().isUnauthorized());
+        refresh(before.refreshToken()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void credentialsIssuedBeforeSessionVersioningRemainValidOnlyUntilFirstPasswordReset() throws Exception {
+        User owner = insertLocalAccount(email);
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().issuer("nutripick").subject(owner.getId().toString())
+                .issuedAt(now).expiresAt(now.plus(Duration.ofHours(1))).claim("token_use", "access").build();
+        String legacyAccess = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        String legacyRefresh = storeLegacyRefresh(owner);
+        String unspentLegacyRefresh = storeLegacyRefresh(owner);
+
+        profile(legacyAccess).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
+        Session rotated = sessionFrom(refresh(legacyRefresh));
+        profile(rotated.accessToken()).andExpect(status().isOk());
+        confirm(email, receiveToken(), NEW).andExpect(status().isOk());
+
+        profile(legacyAccess).andExpect(status().isUnauthorized());
+        refresh(unspentLegacyRefresh).andExpect(status().isUnauthorized());
+        profile(rotated.accessToken()).andExpect(status().isUnauthorized());
+        refresh(rotated.refreshToken()).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -150,7 +238,11 @@ class PasswordResetIntegrationTest {
     @Test
     void databaseRollbackLeavesTheDeliveredTokenUsableForARetry() throws Exception {
         insertLocalAccount();
+        Session before = sessionFrom(login(OLD));
         String token = receiveToken();
+        confirm(email, "x".repeat(43), NEW).andExpect(status().isGone());
+        profile(before.accessToken()).andExpect(status().isOk());
+        Session afterInvalidProof = sessionFrom(refresh(before.refreshToken()));
         long id = users.findByEmail(email).orElseThrow().getId();
         String hash = users.findByEmail(email).orElseThrow().getPasswordHash();
         String constraint = "reset_rollback_" + id;
@@ -162,7 +254,11 @@ class PasswordResetIntegrationTest {
         } finally {
             jdbc.execute("alter table users drop constraint " + constraint);
         }
+        profile(afterInvalidProof.accessToken()).andExpect(status().isOk());
+        Session afterRollback = sessionFrom(refresh(afterInvalidProof.refreshToken()));
         confirm(email, token, NEW).andExpect(status().isOk());
+        profile(afterRollback.accessToken()).andExpect(status().isUnauthorized());
+        refresh(afterRollback.refreshToken()).andExpect(status().isUnauthorized());
     }
 
     private int concurrentConfirm(String token, CyclicBarrier barrier) throws Exception {
@@ -185,9 +281,38 @@ class PasswordResetIntegrationTest {
     }
 
     private void insertLocalAccount() {
-        User user = User.createLocal(email, passwords.encode(OLD), "테스트");
+        insertLocalAccount(email);
+    }
+
+    private User insertLocalAccount(String address) {
+        User user = User.createLocal(address, passwords.encode(OLD), "테스트");
         user.verifyEmail();
-        users.saveAndFlush(user);
+        return users.saveAndFlush(user);
+    }
+
+    private String storeLegacyRefresh(User owner) {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        redis.opsForValue().set("auth:refresh-token:" + token, owner.getId().toString(), Duration.ofMinutes(5));
+        return token;
+    }
+
+    private record Session(String accessToken, String refreshToken) {}
+
+    private Session sessionFrom(ResultActions request) throws Exception {
+        var response = request.andExpect(status().isOk()).andReturn().getResponse();
+        var body = json.readTree(response.getContentAsString());
+        return new Session(body.get("accessToken").asString(), body.get("refreshToken").asString());
+    }
+
+    private ResultActions profile(String accessToken) throws Exception {
+        return http.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
+    }
+
+    private ResultActions refresh(String refreshToken) throws Exception {
+        return http.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("refreshToken", refreshToken))));
     }
 
     private ResultActions request(String address, String requester) throws Exception {
@@ -202,8 +327,12 @@ class PasswordResetIntegrationTest {
     }
 
     private ResultActions login(String password) throws Exception {
+        return login(email, password);
+    }
+
+    private ResultActions login(String address, String password) throws Exception {
         return http.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsBytes(Map.of("email", email, "password", password))));
+                .content(json.writeValueAsBytes(Map.of("email", address, "password", password))));
     }
 
     private static String uniqueEmail() {

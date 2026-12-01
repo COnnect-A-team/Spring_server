@@ -7,11 +7,15 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
-    boolean existsByIdAndEmailVerifiedTrue(Long id);
+    @Query("select u.sessionVersion from User u where u.id = :id")
+    Optional<Long> findSessionVersionById(long id);
+
+    boolean existsByIdAndEmailVerifiedTrueAndSessionVersion(long id, long sessionVersion);
 
     @EntityGraph(attributePaths = "nutrientPreferences")
     Optional<User> findWithPreferencesById(Long id);

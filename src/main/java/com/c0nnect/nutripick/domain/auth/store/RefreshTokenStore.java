@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.auth.store;
 
+import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import java.security.SecureRandom;
@@ -33,11 +34,33 @@ public class RefreshTokenStore {
             """, Long.class);
     private final SecureRandom random = new SecureRandom();
     private final StringRedisTemplate redis;
+    private final UserRepository users;
+
+    public record Credentials(long ownerId, long version) {
+        String encode() {
+            return version == 0 ? Long.toString(ownerId) : ownerId + ":" + version;
+        }
+
+        static Credentials decode(String value) {
+            int separator = value.indexOf(':');
+            if (separator < 0) {
+                return new Credentials(Long.parseLong(value), 0);
+            }
+            return new Credentials(Long.parseLong(value.substring(0, separator)),
+                    Long.parseLong(value.substring(separator + 1)));
+        }
+    }
 
     public String issue(long userId) {
+        var user = users.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.UNAUTHORIZED));
+        return issue(userId, user.getSessionVersion());
+    }
+
+    public String issue(long userId, long version) {
         String token = generateToken();
         try {
-            Boolean stored = redis.opsForValue().setIfAbsent(KEY_PREFIX + token, Long.toString(userId), LIFETIME);
+            String value = new Credentials(userId, version).encode();
+            Boolean stored = redis.opsForValue().setIfAbsent(KEY_PREFIX + token, value, LIFETIME);
             if (!Boolean.TRUE.equals(stored)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         } catch (DataAccessException unavailable) {
             throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
@@ -45,12 +68,12 @@ public class RefreshTokenStore {
         return token;
     }
 
-    public long ownerOf(String token) {
+    public Credentials sessionOf(String token) {
         String key = keyFor(token);
         try {
             String owner = redis.opsForValue().get(key);
             if (owner == null) throw new CustomException(ErrorCode.UNAUTHORIZED);
-            return Long.parseLong(owner);
+            return Credentials.decode(owner);
         } catch (DataAccessException | NumberFormatException unavailable) {
             throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         }
@@ -59,7 +82,9 @@ public class RefreshTokenStore {
     public void revoke(String token, long ownerId) {
         String key = keyFor(token);
         try {
-            Long deleted = redis.execute(REVOKE, List.of(key), Long.toString(ownerId));
+            long version = users.findSessionVersionById(ownerId)
+                    .orElseThrow(() -> new CustomException(ErrorCode.UNAUTHORIZED));
+            Long deleted = redis.execute(REVOKE, List.of(key), new Credentials(ownerId, version).encode());
             if (Long.valueOf(0).equals(deleted)) throw new CustomException(ErrorCode.UNAUTHORIZED);
             if (!Long.valueOf(1).equals(deleted)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
         } catch (DataAccessException unavailable) {
@@ -67,11 +92,11 @@ public class RefreshTokenStore {
         }
     }
 
-    public String rotate(String previousToken, long ownerId) {
+    public String rotate(String previousToken, Credentials session) {
         String nextToken = generateToken();
         try {
             Long result = redis.execute(ROTATE, List.of(KEY_PREFIX + previousToken, KEY_PREFIX + nextToken),
-                    Long.toString(ownerId));
+                    session.encode());
             if (Long.valueOf(0).equals(result)) throw new CustomException(ErrorCode.UNAUTHORIZED);
             if (!Long.valueOf(1).equals(result)) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
             return nextToken;

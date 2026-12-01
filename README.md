@@ -60,7 +60,7 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 
 실제 메일 서버는 제공자의 SMTP 포트와 인증 및 TLS 설정을 따릅니다. 인증이 필요하면 `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`와 해당 제공자의 `spring.mail.properties`를 설정합니다.
 
-같은 메일 설정으로 자체 계정의 비밀번호를 재설정할 수 있습니다. [비밀번호 재설정 API](docs/auth/password-reset.md)
+같은 메일 설정으로 자체 계정의 비밀번호를 재설정할 수 있습니다. 비밀번호 변경이 저장되면 모든 기기에서 다시 로그인해야 합니다. [비밀번호 재설정 API](docs/auth/password-reset.md)
 
 ### 4. Spring Boot 서버 실행
 

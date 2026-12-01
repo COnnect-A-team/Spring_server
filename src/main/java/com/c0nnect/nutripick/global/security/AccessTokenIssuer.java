@@ -1,5 +1,7 @@
 package com.c0nnect.nutripick.global.security;
 
+import com.c0nnect.nutripick.domain.user.entity.User;
+import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,15 +17,22 @@ public class AccessTokenIssuer {
     public static final Duration LIFETIME = Duration.ofHours(1);
     static final String ISSUER = "nutripick";
     static final String TOKEN_USE = "token_use";
+    static final String SESSION_VERSION = "session_version";
     static final String ACCESS = "access";
 
     private final JwtEncoder encoder;
+    private final UserRepository users;
 
-    public AccessTokenIssuer(JwtEncoder encoder) {
+    public AccessTokenIssuer(JwtEncoder encoder, UserRepository users) {
         this.encoder = encoder;
+        this.users = users;
     }
 
     public String issue(long userId) {
+        return issue(userId, users.findById(userId).map(User::getSessionVersion).orElse(0L));
+    }
+
+    public String issue(long userId, long sessionVersion) {
         if (userId <= 0) {
             throw new IllegalArgumentException("User ID must be positive");
         }
@@ -35,6 +44,7 @@ public class AccessTokenIssuer {
                 .issuedAt(now)
                 .expiresAt(now.plus(LIFETIME))
                 .claim(TOKEN_USE, ACCESS)
+                .claim(SESSION_VERSION, sessionVersion)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

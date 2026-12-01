@@ -17,12 +17,12 @@ public class TokenRefreshService {
     private final AccessTokenIssuer accessTokens;
 
     public RefreshTokenResponse refresh(String refreshToken) {
-        long ownerId = refreshTokens.ownerOf(refreshToken);
-        if (!users.existsByIdAndEmailVerifiedTrue(ownerId)) {
+        var session = refreshTokens.sessionOf(refreshToken);
+        if (!users.existsByIdAndEmailVerifiedTrueAndSessionVersion(session.ownerId(), session.version())) {
             throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
-        String accessToken = accessTokens.issue(ownerId);
-        String nextRefreshToken = refreshTokens.rotate(refreshToken, ownerId);
+        String accessToken = accessTokens.issue(session.ownerId(), session.version());
+        String nextRefreshToken = refreshTokens.rotate(refreshToken, session);
         return new RefreshTokenResponse(accessToken, nextRefreshToken, AccessTokenIssuer.LIFETIME.toSeconds());
     }
 }
