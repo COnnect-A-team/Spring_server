@@ -2,6 +2,7 @@ package com.c0nnect.nutripick.global.security;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -28,6 +29,7 @@ public class AccessTokenIssuer {
         }
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
+                .id(UUID.randomUUID().toString())
                 .issuer(ISSUER)
                 .subject(Long.toString(userId))
                 .issuedAt(now)

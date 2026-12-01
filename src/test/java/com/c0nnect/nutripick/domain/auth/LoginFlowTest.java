@@ -1,8 +1,12 @@
 package com.c0nnect.nutripick.domain.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.aMapWithSize;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,13 +14,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.auth.dto.request.LoginRequest;
 import com.c0nnect.nutripick.domain.auth.store.RefreshTokenStore;
+import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
+import com.c0nnect.nutripick.global.error.CustomException;
+import com.c0nnect.nutripick.global.error.ErrorCode;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 class LoginFlowTest {
     private static final String PASSWORD = "correct-password";
+    private static final String ORIGINAL_REFRESH_TOKEN = "A".repeat(43);
+    private static final String REPLACEMENT_REFRESH_TOKEN = "B".repeat(42) + "A";
 
     @Autowired WebApplicationContext context;
     @Autowired UserRepository users;
@@ -85,6 +96,89 @@ class LoginFlowTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.details").isEmpty());
         verify(refreshTokens, never()).issue(anyLong());
+    }
+
+    @Test
+    void refreshRotatesTheTokenAndIssuesANewAccessTokenForTheOwner() throws Exception {
+        User owner = createUser(true);
+        when(refreshTokens.issue(owner.getId())).thenReturn(ORIGINAL_REFRESH_TOKEN);
+        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(owner.getId());
+        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, owner.getId())).thenReturn(REPLACEMENT_REFRESH_TOKEN);
+
+        String loginBody = login(owner.getEmail(), PASSWORD)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var previous = json.readTree(loginBody);
+        String refreshedBody = refresh(previous.get("refreshToken").asString())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", aMapWithSize(3)))
+                .andExpect(jsonPath("$.refreshToken").value(REPLACEMENT_REFRESH_TOKEN))
+                .andExpect(jsonPath("$.expiresIn").value(3600))
+                .andReturn().getResponse().getContentAsString();
+
+        String newAccessToken = json.readTree(refreshedBody).get("accessToken").asString();
+        assertThat(newAccessToken).isNotBlank().isNotEqualTo(previous.get("accessToken").asString());
+        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + newAccessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(owner.getId()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"refreshToken\":\"   \"}"})
+    void missingOrBlankRefreshTokenReturns400BeforeStorageLookup(String body) throws Exception {
+        mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        verifyNoInteractions(refreshTokens);
+    }
+
+    @Test
+    void refreshRejectsUnknownTokensAndReportsUnavailableStorage() throws Exception {
+        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN))
+                .thenThrow(new CustomException(ErrorCode.UNAUTHORIZED))
+                .thenThrow(new CustomException(ErrorCode.SERVICE_UNAVAILABLE));
+
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+        verify(refreshTokens, never()).rotate(anyString(), anyLong());
+    }
+
+    @Test
+    void refreshRejectsDeletedAndUnverifiedOwnersBeforeRotation() throws Exception {
+        User deleted = createUser(true);
+        users.deleteById(deleted.getId());
+        User unverified = createUser(false);
+        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(deleted.getId(), unverified.getId());
+
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        verify(refreshTokens, never()).rotate(anyString(), anyLong());
+    }
+
+    @Test
+    void refreshReturnsNoNewTokensWhenRotationFails() throws Exception {
+        User owner = createUser(true);
+        when(refreshTokens.ownerOf(ORIGINAL_REFRESH_TOKEN)).thenReturn(owner.getId());
+        when(refreshTokens.rotate(ORIGINAL_REFRESH_TOKEN, owner.getId()))
+                .thenThrow(new CustomException(ErrorCode.UNAUTHORIZED))
+                .thenThrow(new CustomException(ErrorCode.SERVICE_UNAVAILABLE));
+
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+        refresh(ORIGINAL_REFRESH_TOKEN).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+    }
+
+    private ResultActions refresh(String token) throws Exception {
+        return mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("refreshToken", token))));
     }
 
     private User createUser(boolean verified) {

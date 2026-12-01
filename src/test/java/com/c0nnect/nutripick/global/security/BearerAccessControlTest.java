@@ -53,7 +53,7 @@ class BearerAccessControlTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"signup", "email-verification/send", "email-verification/confirm",
-            "login", "google", "password-reset/request", "password-reset/confirm"})
+            "login", "refresh", "google", "password-reset/request", "password-reset/confirm"})
     void onlyPostToEachPublicRoutePassesSecurityAnonymously(String suffix) throws Exception {
         String path = "/api/v1/auth/" + suffix;
         var request = post(path).buildRequest(context.getServletContext());
