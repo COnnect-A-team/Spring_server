@@ -6,6 +6,7 @@ import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,9 @@ public class GoogleLoginService {
     }
 
     private User register(GoogleIdTokenVerifier.Identity identity) {
+        if (!identity.googleManagesEmail()) {
+            throw new CustomException(ErrorCode.FORBIDDEN, Map.of("reason", "GOOGLE_EMAIL_VERIFICATION_REQUIRED"));
+        }
         if (users.existsByEmail(identity.email())) {
             return users.findByGoogleId(identity.subject()).orElseThrow(GoogleLoginService::emailInUse);
         }
@@ -43,6 +47,6 @@ public class GoogleLoginService {
     }
 
     private static CustomException emailInUse() {
-        return CustomException.forField(ErrorCode.DUPLICATE_RESOURCE, "email", "이미 가입된 이메일입니다.");
+        return new CustomException(ErrorCode.DUPLICATE_RESOURCE, Map.of("reason", "EMAIL_ALREADY_IN_USE"));
     }
 }

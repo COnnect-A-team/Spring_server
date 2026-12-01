@@ -33,7 +33,7 @@ public class GoogleIdTokenVerifier {
         decoder.setJwtValidator(timestamps);
     }
 
-    public record Identity(String subject, String email, String name) {}
+    public record Identity(String subject, String email, String name, boolean googleManagesEmail) {}
 
     public Identity verify(String idToken) {
         if (clientId.isBlank()) {
@@ -65,6 +65,9 @@ public class GoogleIdTokenVerifier {
             name = email.substring(0, email.lastIndexOf('@'));
         }
         int length = Math.min(100, name.codePointCount(0, name.length()));
-        return new Identity(subject, email, name.substring(0, name.offsetByCodePoints(0, length)));
+        String emailDomain = email.substring(email.lastIndexOf('@') + 1);
+        boolean workspace = jwt.getClaims().get("hd") instanceof String domain && !domain.isBlank();
+        return new Identity(subject, email, name.substring(0, name.offsetByCodePoints(0, length)),
+                "gmail.com".equalsIgnoreCase(emailDomain) || workspace);
     }
 }

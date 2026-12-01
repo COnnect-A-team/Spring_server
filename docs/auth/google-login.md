@@ -27,6 +27,14 @@
 }
 ```
 
-서버는 Google 공개 키로 서명을 검증하고 발급자, 대상 클라이언트, 만료 시간, 이메일 인증 여부를 확인합니다. 첫 로그인은 Google의 고유 식별자 `sub`로 계정을 생성합니다. 이후 Google 이메일이나 프로필 이름이 달라져도 같은 NutriPick 계정으로 로그인하며 기존 프로필을 유지합니다. 해당 이메일을 다른 계정이 사용하면 자동 연결을 막고 `409 DUPLICATE_RESOURCE`를 반환합니다. 이전에 Google 계정이 연결됐지만 NutriPick 이메일 인증이 완료되지 않은 계정에는 세션을 발급하지 않고 `403 FORBIDDEN`과 `details.reason = EMAIL_VERIFICATION_REQUIRED`를 반환합니다. 유효하지 않은 토큰은 `401 UNAUTHORIZED`로 처리합니다. [Google ID 토큰 검증 안내](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+서버는 Google 공개 키로 서명, 발급자, 대상 클라이언트, 만료 시각과 `email_verified`를 확인합니다. 신규 자동 가입은 Google이 메일함을 관리하는 주소에 허용합니다. Gmail은 이메일 도메인이 `gmail.com`인 경우, Google Workspace는 서명된 ID 토큰에 값이 있는 `hd` 클레임이 포함된 경우입니다. 그 외 주소는 NutriPick 이메일 인증을 거쳐 자체 회원가입할 수 있습니다. 이미 Google 계정이 연결된 사용자는 고유 식별자 `sub`로 로그인하며 기존 프로필을 유지합니다. [Google ID 토큰 검증 안내](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+
+| HTTP | 코드 | 프론트엔드 처리 |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | 필수 요청 필드 `idToken`과 본문 형식을 확인합니다. |
+| 401 | `UNAUTHORIZED` | Google ID 토큰이 유효하지 않습니다. 새로운 ID 토큰을 받아 로그인합니다. |
+| 403 | `FORBIDDEN` | 신규 Google 가입이 제한된 외부 주소는 `details.reason = GOOGLE_EMAIL_VERIFICATION_REQUIRED`입니다. 자체 회원가입을 안내합니다. 기존 Google 연결 계정이 NutriPick에서 이메일 미인증 상태이면 `EMAIL_VERIFICATION_REQUIRED`입니다. |
+| 409 | `DUPLICATE_RESOURCE` | 이메일을 다른 NutriPick 계정에서 사용 중이면 `details.reason = EMAIL_ALREADY_IN_USE`입니다. 기존 로그인 방식을 안내합니다. |
+| 503 | `SERVICE_UNAVAILABLE` | Google 클라이언트 설정과 키 조회, Redis 사용 가능 여부를 확인합니다. |
 
 기존 PostgreSQL 배포에서는 `schema-postgresql.sql`의 `uq_users_google_id` 고유 인덱스를 적용합니다. 이전 데이터에 동일한 Google 식별자가 여러 번 저장돼 있다면 해당 계정을 확인한 뒤 인덱스를 적용해야 합니다.

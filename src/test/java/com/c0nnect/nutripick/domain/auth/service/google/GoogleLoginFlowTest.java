@@ -30,6 +30,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -83,7 +85,7 @@ class GoogleLoginFlowTest {
     @Test
     void signsInBySubjectAndUsesTheExistingAccessTokenContract() throws Exception {
         String subject = UUID.randomUUID().toString();
-        String email = subject + "@example.com";
+        String email = subject + "@gmail.com";
         when(refreshTokens.issue(anyLong())).thenReturn("test-refresh-token");
         String response = login(sign(claims(subject, email), key))
                 .andExpect(status().isOk())
@@ -104,13 +106,39 @@ class GoogleLoginFlowTest {
 
     @Test
     void sameEmailDoesNotLinkExistingAccounts() throws Exception {
-        String email = UUID.randomUUID() + "@example.com";
+        String email = UUID.randomUUID() + "@gmail.com";
         User local = users.saveAndFlush(User.createLocal(email, "existing-hash", "local"));
         login(sign(claims("new-subject", email), key))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                .andExpect(jsonPath("$.details.reason").value("EMAIL_ALREADY_IN_USE"))
+                .andExpect(jsonPath("$.details.fieldErrors").doesNotExist());
         assertThat(users.findById(local.getId()).orElseThrow().getGoogleId()).isNull();
         assertThat(users.findByGoogleId("new-subject")).isEmpty();
         verifyNoInteractions(refreshTokens);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"example.com", "gmail.com.example.com", "notgmail.com"})
+    void newExternalEmailRequiresIndependentMailboxVerification(String domain) throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = subject + "@" + domain;
+        login(sign(claims(subject, email), key)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.details.reason").value("GOOGLE_EMAIL_VERIFICATION_REQUIRED"));
+        assertThat(users.findByEmail(email)).isEmpty();
+        verifyNoInteractions(refreshTokens);
+    }
+
+    @Test
+    void workspaceRegistrationRequiresASignedNonblankHostedDomainAndVerifiedEmail() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String email = subject + "@example.com";
+        login(sign(claims(subject, email).claim("hd", "  "), key)).andExpect(status().isForbidden());
+        login(sign(claims(subject, email).claim("hd", "example.com").claim("email_verified", false), key))
+                .andExpect(status().isUnauthorized());
+        assertThat(users.findByGoogleId(subject)).isEmpty();
+        login(sign(claims(subject, email).claim("hd", "example.com"), key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.emailVerified").value(true));
     }
 
     @Test
@@ -147,7 +175,7 @@ class GoogleLoginFlowTest {
     @Test
     void simultaneousFirstLoginsUseOneAccount() throws Exception {
         String subject = UUID.randomUUID().toString();
-        String token = sign(claims(subject, subject + "@example.com"), key);
+        String token = sign(claims(subject, subject + "@gmail.com"), key);
         var start = new CountDownLatch(1);
         Callable<Long> signIn = () -> {
             start.await();
