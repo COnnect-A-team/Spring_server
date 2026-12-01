@@ -2,6 +2,8 @@ package com.c0nnect.nutripick.global.security;
 
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
+import com.c0nnect.nutripick.global.error.CustomException;
+import com.c0nnect.nutripick.global.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -29,7 +31,9 @@ public class AccessTokenIssuer {
     }
 
     public String issue(long userId) {
-        return issue(userId, users.findById(userId).map(User::getSessionVersion).orElse(0L));
+        long version = users.findById(userId).map(User::getSessionVersion)
+                .orElseThrow(() -> new CustomException(ErrorCode.UNAUTHORIZED));
+        return issue(userId, version);
     }
 
     public String issue(long userId, long sessionVersion) {

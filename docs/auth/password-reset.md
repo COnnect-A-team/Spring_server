@@ -42,4 +42,4 @@
 
 ## 기존 서버에 적용
 
-배포 전 PostgreSQL에 `schema-postgresql.sql`의 `users.session_version` 컬럼을 추가합니다. 기본값은 0이며 기존 계정은 다음 재설정 전까지 기존 토큰을 사용할 수 있습니다. 비밀번호와 세션 버전은 같은 DB 트랜잭션에서 변경됩니다. 보호 API와 토큰 재발급을 처리하는 모든 인스턴스를 새 버전으로 교체한 후 이 정책을 적용합니다.
+배포 전 PostgreSQL에 `schema-postgresql.sql`의 `users.session_version BIGINT NOT NULL DEFAULT 0` 컬럼을 추가합니다. AUTH-08은 같은 DB 트랜잭션에서 `users.password_hash`를 갱신하고 `users.session_version`을 1 증가시킵니다. 이전 형식의 Access Token은 계정이 존재하고 세션 버전이 0일 때 사용할 수 있습니다. 보호 API와 토큰 재발급을 처리하는 모든 인스턴스를 새 버전으로 교체한 후 이 정책을 적용합니다.

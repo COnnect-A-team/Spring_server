@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.user;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.json.JsonCompareMode.STRICT;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -161,18 +162,26 @@ class UserApiIntegrationTest {
     }
 
     @Test
-    void allUserRoutesRequireAuthenticationAndAnExistingAccount() throws Exception {
-        String missingAccount = "Bearer " + tokens.issue(Long.MAX_VALUE);
+    void allUserRoutesRejectAccessTokensOfDeletedAccounts() throws Exception {
+        users.deleteById(owner.getId());
         for (MockHttpServletRequestBuilder request : List.of(get(ME), get(ONBOARDING),
                 patch(NAME).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"새 이름\"}"),
                 putOnboarding(onboarding("새 이름", true, PROTEIN, SUGAR)))) {
             mvc.perform(request)
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, missingAccount))
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         }
+    }
+
+    @Test
+    void profileDisappearingAfterAuthenticationReturnsNotFound() throws Exception {
+        users.deleteById(owner.getId());
+        mvc.perform(get(ME).with(jwt().jwt(claims -> claims.subject(owner.getId().toString()))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     private User account(String name) {

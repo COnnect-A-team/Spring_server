@@ -6,6 +6,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
@@ -21,12 +23,16 @@ public class SecurityExceptionHandler implements AuthenticationEntryPoint, Acces
         this.jsonMapper = jsonMapper;
     }
 
-    // 인증되지 않았거나 인증에 실패한 요청을 공통 401 오류 응답으로 변환
     @Override
     public void commence(
             HttpServletRequest request,
             HttpServletResponse response,
             AuthenticationException exception) throws IOException {
+        if (exception instanceof OAuth2AuthenticationException oauth
+                && OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE.equals(oauth.getError().getErrorCode())) {
+            writeErrorResponse(response, ErrorCode.SERVICE_UNAVAILABLE);
+            return;
+        }
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         writeErrorResponse(response, ErrorCode.UNAUTHORIZED);
     }

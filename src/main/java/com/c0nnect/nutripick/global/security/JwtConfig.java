@@ -10,7 +10,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -66,10 +68,11 @@ public class JwtConfig {
         }
         long version = ((Number) claim).longValue();
         try {
-            long current = users.findSessionVersionById(Long.parseLong(jwt.getSubject())).orElse(0L);
-            if (version == current) return OAuth2TokenValidatorResult.success();
+            var current = users.findSessionVersionById(Long.parseLong(jwt.getSubject()));
+            if (current.isPresent() && current.get() == version) return OAuth2TokenValidatorResult.success();
         } catch (DataAccessException unavailable) {
-            // Authentication requires a current session version from the database.
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE),
+                    "Session version lookup failed", unavailable);
         }
         return OAuth2TokenValidatorResult.failure(INVALID_SESSION);
     }
