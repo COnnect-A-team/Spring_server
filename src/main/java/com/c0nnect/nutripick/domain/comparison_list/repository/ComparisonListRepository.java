@@ -20,5 +20,6 @@ public interface ComparisonListRepository extends JpaRepository<ComparisonList, 
             @Param("listName") String listName
     );
 
+    long countByUser_Id(Long userId);
     List<ComparisonList> findAllByUser_IdOrderByUpdatedAtDesc(Long userId);
 }
