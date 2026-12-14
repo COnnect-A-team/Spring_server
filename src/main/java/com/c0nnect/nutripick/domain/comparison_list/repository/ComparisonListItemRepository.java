@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface ComparisonListItemRepository extends JpaRepository<ComparisonListItem, ComparisonListItemId> {
     List<ComparisonListItem> findAllByComparisonList_IdOrderByDisplayOrderAsc(Long listId);
+    long countByComparisonList_Id(Long id);
 }
