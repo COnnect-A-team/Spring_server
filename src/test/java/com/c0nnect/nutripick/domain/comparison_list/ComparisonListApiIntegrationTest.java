@@ -16,6 +16,10 @@ import com.c0nnect.nutripick.global.security.AccessTokenIssuer;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +42,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -96,6 +101,37 @@ class ComparisonListApiIntegrationTest {
         ResultActions response = create(NAMED_REQUEST);
 
         expectCreatedList(response, "아침 비교", new BigDecimal("1.234"), Unit.mL);
+    }
+
+    @Test
+    void acceptsTenthListAndRejectsEleventhForTheSameUser() throws Exception {
+        saveExistingLists(9);
+        User otherUser = users.saveAndFlush(
+                User.createLocal(UUID.randomUUID() + "@example.test", "test-hash", "다른 사용자"));
+        comparisonLists.saveAndFlush(ComparisonList.createLocal(otherUser, "다른 사용자의 목록", null, Unit.g));
+
+        create(NAMED_REQUEST).andExpect(status().isOk());
+        create(NAMED_REQUEST.replace("아침 비교", "열한 번째 목록"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("COMPARISON_LIST_LIMIT_EXCEEDED"));
+
+        assertEquals(10, comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).size());
+    }
+
+    @Test
+    void concurrentRequestsCanFillOnlyOneRemainingListSlot() throws Exception {
+        saveExistingLists(9);
+        CyclicBarrier start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> concurrentCreate(start, "아침 비교"));
+            var second = executor.submit(() -> concurrentCreate(start, "저녁 비교"));
+
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 422);
+        }
+
+        assertEquals(10, comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).size());
     }
 
     @Test
@@ -183,6 +219,22 @@ class ComparisonListApiIntegrationTest {
         } finally {
             jdbcTemplate.execute("ALTER TABLE comparison_list_nutrients DROP CONSTRAINT test_reject_sugar");
         }
+    }
+
+    private void saveExistingLists(int count) {
+        comparisonLists.saveAllAndFlush(IntStream.rangeClosed(1, count)
+                .mapToObj(number -> ComparisonList.createLocal(owner, "기존 목록 " + number, null, Unit.g))
+                .toList());
+    }
+
+    private int concurrentCreate(CyclicBarrier start, String name) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        ResultActions result = create(NAMED_REQUEST.replace("아침 비교", name));
+        int status = result.andReturn().getResponse().getStatus();
+        if (status == 422) {
+            result.andExpect(jsonPath("$.code").value("COMPARISON_LIST_LIMIT_EXCEEDED"));
+        }
+        return status;
     }
 
     private void expectCreatedList(ResultActions response, String name, BigDecimal basis, Unit unit) throws Exception {
