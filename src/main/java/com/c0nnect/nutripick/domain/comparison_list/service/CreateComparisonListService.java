@@ -7,6 +7,7 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.Comparis
 import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
+import com.c0nnect.nutripick.domain.food.model.BasisResponse;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
@@ -145,7 +146,7 @@ public class CreateComparisonListService{
         return new CreateComparisonListResponse(
                 list.getId(),
                 listName,
-                new CreateComparisonListResponse.BasisResponse(list.getBasisValue(), list.getBasisUnit()),
+                new BasisResponse(list.getBasisValue(), list.getBasisUnit()),
                 nutrientResponses
         );
     }
