@@ -1,6 +1,6 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.GetComparisonListResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
@@ -14,11 +14,11 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class GetComparisonListService {
+public class ComparisonListService {
     private final ComparisonListRepository comparisonListRepository;
     private final ComparisonListItemRepository comparisonListItemRepository;
 
-    public List<GetComparisonListResponse> getComparisonLists(Long id, String order){
+    public List<ComparisonListResponse> ComparisonLists(Long id, String order){
         List<ComparisonList> comparisonLists;
 
         if(order == null || "desc".equals(order)){
@@ -35,11 +35,11 @@ public class GetComparisonListService {
             );
         }
         
-        List<GetComparisonListResponse> responses = new ArrayList<>();
+        List<ComparisonListResponse> responses = new ArrayList<>();
 
         for(ComparisonList list : comparisonLists){
             long foodCount = comparisonListItemRepository.countByComparisonList_Id(list.getId());
-            responses.add(new GetComparisonListResponse(list.getId(), list.getListName(), (short)foodCount, list.getUpdatedAt()));
+            responses.add(new ComparisonListResponse(list.getId(), list.getListName(), foodCount, list.getUpdatedAt()));
         }
 
         return responses;

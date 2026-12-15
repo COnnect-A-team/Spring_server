@@ -2,10 +2,10 @@ package com.c0nnect.nutripick.domain.comparison_list.dto.response;
 
 import java.time.OffsetDateTime;
 
-public record GetComparisonListResponse(
+public record ComparisonListResponse(
         Long listId,
         String listName,
-        short foodCount,
+        long foodCount,
         OffsetDateTime updatedAt
 ) {
 }
