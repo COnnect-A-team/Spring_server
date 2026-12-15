@@ -36,6 +36,12 @@ public class CreateComparisonListService{
                         ErrorCode.NOT_FOUND, Map.of("reason","USER_NOT_FOUND")
                 ));
 
+        long listCount = comparisonListRepository.countByUser_Id(userId);
+
+        if(listCount >= 10){
+            throw new CustomException(ErrorCode.COMPARISON_LIST_LIMIT_EXCEEDED);
+        }
+
         String listName = request.listName();
 
         if (listName == null || listName.isBlank()) { //비교목록명이 비어있을때 자동으로 비교목록 이름 지어줌
