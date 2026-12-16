@@ -1,7 +1,9 @@
 package com.c0nnect.nutripick.domain.comparison_list.repository;
 
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,4 +26,7 @@ public interface ComparisonListRepository extends JpaRepository<ComparisonList, 
     long countByUser_Id(Long userId);
     List<ComparisonList> findAllByUser_IdOrderByUpdatedAtDesc(Long userId);
     List<ComparisonList> findAllByUser_IdOrderByUpdatedAtAsc(Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    ComparisonList findForUpdateById(Long listId);
 }

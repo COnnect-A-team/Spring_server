@@ -30,20 +30,17 @@ public class ComparisonDetailService {
 
     @Transactional(readOnly = true)
     public ComparisonDetailResponse comparisonDetail(long userId, long listId){
-        ComparisonList list =  comparisonListRepository.findById(listId) // 비교목록 존재 여부 확인
-                .orElseThrow(
-                        () -> CustomException.forField(
-                                ErrorCode.NOT_FOUND,
-                                "listId",
-                                "해당 비교목록을 찾을 수 없습니다."
-                        )
+        ComparisonList list = comparisonListRepository.findById(listId).orElseThrow(
+                () -> CustomException.forField(
+                        ErrorCode.NOT_FOUND,
+                        "listId",
+                        "해당하는 비교목록이 없습니다."
+                )
         );
 
-        if(!list.getUser().getId().equals(userId)){ // 비교목록 소유 여부 확인
+        if(!list.getUser().getId().equals(userId)){
             throw new CustomException(ErrorCode.FORBIDDEN);
         }
-
-        long foodCount = comparisonListItemRepository.countByComparisonList_Id(listId); // 식품 개수
 
         BasisResponse basis = new BasisResponse(list.getBasisValue(), list.getBasisUnit()); // 비교값
 
@@ -82,7 +79,7 @@ public class ComparisonDetailService {
         return new ComparisonDetailResponse(
                 listId,
                 list.getListName(),
-                foodCount,
+                items.size(),
                 basis,
                 nutrientResponses,
                 foodResponses

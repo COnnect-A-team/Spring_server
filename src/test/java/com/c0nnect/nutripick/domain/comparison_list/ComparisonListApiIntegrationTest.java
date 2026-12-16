@@ -54,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -353,6 +354,190 @@ class ComparisonListApiIntegrationTest {
         readAsOwner(get(PATH + "/{listId}", Long.MAX_VALUE))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void addsTheFirstFoodAndAllowsItInAnotherList() throws Exception {
+        ComparisonList first = saveOwnerList("첫 목록");
+        ComparisonList second = saveOwnerList("둘째 목록");
+        Food food = saveFood("두부");
+
+        addFood(first.getId(), food.getId())
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
+        addFood(second.getId(), food.getId()).andExpect(status().isOk());
+        addFood(first.getId(), food.getId())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_COMPARISON_FOOD"));
+
+        readAsOwner(get(PATH + "/{listId}", first.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foodCount").value(1))
+                .andExpect(jsonPath("$.foods[0].foodId").value(food.getId()))
+                .andExpect(jsonPath("$.foods[0].displayOrder").value(1));
+        assertEquals(1, comparisonItems.countByComparisonList_Id(second.getId()));
+    }
+
+    @Test
+    void addingFoodUpdatesTheListTimestampAndRecentOrder() throws Exception {
+        ComparisonList modified = saveOwnerList("수정할 목록");
+        ComparisonList other = saveOwnerList("다른 목록");
+        OffsetDateTime oldTime = OffsetDateTime.parse("2020-01-01T00:00:00Z");
+        jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?", oldTime, modified.getId());
+        jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?",
+                OffsetDateTime.parse("2020-01-02T00:00:00Z"), other.getId());
+        Food food = saveFood("두부");
+
+        addFood(modified.getId(), food.getId()).andExpect(status().isOk());
+
+        OffsetDateTime savedTime = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM comparison_lists WHERE id = ?",
+                (resultSet, rowNum) -> resultSet.getObject(1, OffsetDateTime.class),
+                modified.getId());
+        assertThat(savedTime).isAfter(oldTime);
+        readAsOwner(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].listId").value(modified.getId()))
+                .andExpect(jsonPath("$[0].foodCount").value(1));
+
+        addFood(modified.getId(), food.getId())
+                .andExpect(status().isConflict());
+        OffsetDateTime timeAfterRejectedAddition = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM comparison_lists WHERE id = ?",
+                (resultSet, rowNum) -> resultSet.getObject(1, OffsetDateTime.class),
+                modified.getId());
+        assertThat(timeAfterRejectedAddition).isEqualTo(savedTime);
+    }
+
+    @Test
+    void appendsAfterTheHighestDisplayOrderWhenAnOrderIsMissing() throws Exception {
+        ComparisonList list = saveOwnerList("빈 순서가 있는 목록");
+        Food first = saveFood("두부");
+        Food third = saveFood("우유");
+        Food added = saveFood("사과");
+        comparisonItems.saveAllAndFlush(List.of(
+                ComparisonListItem.createLocal(list, first, (short) 1),
+                ComparisonListItem.createLocal(list, third, (short) 3)
+        ));
+
+        addFood(list.getId(), added.getId()).andExpect(status().isOk());
+
+        readAsOwner(get(PATH + "/{listId}", list.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foods[2].foodId").value(added.getId()))
+                .andExpect(jsonPath("$.foods[2].displayOrder").value(4));
+    }
+
+    @Test
+    void rejectsFoodAdditionWithoutAuthentication() throws Exception {
+        ComparisonList list = saveOwnerList("내 목록");
+        mvc.perform(addFoodRequest(list.getId(), saveFood("두부").getId()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void rejectsFoodAdditionWithoutAFoodId() throws Exception {
+        ComparisonList list = saveOwnerList("내 목록");
+        mvc.perform(post(PATH + "/{listId}/foods", list.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(owner.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("foodId"));
+    }
+
+    @Test
+    void forbidsAddingFoodToAnotherUsersList() throws Exception {
+        ComparisonList list = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자의 목록", null, Unit.g));
+        addFood(list.getId(), saveFood("두부").getId())
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertEquals(0, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    @Test
+    void rejectsFoodAdditionToAnUnknownList() throws Exception {
+        addFood(Long.MAX_VALUE, saveFood("두부").getId())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listId"));
+    }
+
+    @Test
+    void rejectsAddingAnUnknownFood() throws Exception {
+        ComparisonList list = saveOwnerList("내 목록");
+        addFood(list.getId(), Long.MAX_VALUE)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("foodId"));
+    }
+
+    @Test
+    void acceptsTheTenthFoodAndRejectsTheEleventh() throws Exception {
+        ComparisonList list = saveOwnerList("한도 확인 목록");
+        saveNineFoods(list);
+
+        addFood(list.getId(), saveFood("열 번째 식품").getId()).andExpect(status().isOk());
+        addFood(list.getId(), saveFood("열한 번째 식품").getId())
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("FOOD_LIMIT_EXCEEDED"));
+
+        assertEquals(10, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    @Test
+    void concurrentFoodAdditionsCanFillOnlyOneRemainingSlot() throws Exception {
+        ComparisonList list = saveOwnerList("동시 요청 확인 목록");
+        saveNineFoods(list);
+        Food first = saveFood("동시 추가 1");
+        Food second = saveFood("동시 추가 2");
+        CyclicBarrier start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstResult = executor.submit(() -> addFoodConcurrently(start, list.getId(), first.getId()));
+            var secondResult = executor.submit(() -> addFoodConcurrently(start, list.getId(), second.getId()));
+            assertThat(List.of(firstResult.get(20, TimeUnit.SECONDS), secondResult.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 422);
+        }
+
+        assertEquals(10, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    private ComparisonList saveOwnerList(String name) {
+        return comparisonLists.saveAndFlush(ComparisonList.createLocal(owner, name, null, Unit.g));
+    }
+
+    private Food saveFood(String name) {
+        return foods.saveAndFlush(Food.createLocal(name, null, null));
+    }
+
+    private void saveNineFoods(ComparisonList list) {
+        comparisonItems.saveAllAndFlush(IntStream.rangeClosed(1, 9)
+                .mapToObj(order -> ComparisonListItem.createLocal(list, saveFood("기존 식품 " + order), (short) order))
+                .toList());
+    }
+
+    private static MockHttpServletRequestBuilder addFoodRequest(long listId, long foodId) {
+        return post(PATH + "/{listId}/foods", listId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"foodId\": %d}".formatted(foodId));
+    }
+
+    private ResultActions addFood(long listId, long foodId) throws Exception {
+        return mvc.perform(addFoodRequest(listId, foodId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(owner.getId())));
+    }
+
+    private int addFoodConcurrently(CyclicBarrier start, long listId, long foodId) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        ResultActions result = addFood(listId, foodId);
+        int status = result.andReturn().getResponse().getStatus();
+        if (status == 422) {
+            result.andExpect(jsonPath("$.code").value("FOOD_LIMIT_EXCEEDED"));
+        }
+        return status;
     }
 
     private ResultActions readAsOwner(MockHttpServletRequestBuilder request) throws Exception {
