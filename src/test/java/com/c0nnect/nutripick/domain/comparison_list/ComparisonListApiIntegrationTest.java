@@ -379,6 +379,37 @@ class ComparisonListApiIntegrationTest {
     }
 
     @Test
+    void addingFoodUpdatesTheListTimestampAndRecentOrder() throws Exception {
+        ComparisonList modified = saveOwnerList("수정할 목록");
+        ComparisonList other = saveOwnerList("다른 목록");
+        OffsetDateTime oldTime = OffsetDateTime.parse("2020-01-01T00:00:00Z");
+        jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?", oldTime, modified.getId());
+        jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?",
+                OffsetDateTime.parse("2020-01-02T00:00:00Z"), other.getId());
+        Food food = saveFood("두부");
+
+        addFood(modified.getId(), food.getId()).andExpect(status().isOk());
+
+        OffsetDateTime savedTime = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM comparison_lists WHERE id = ?",
+                (resultSet, rowNum) -> resultSet.getObject(1, OffsetDateTime.class),
+                modified.getId());
+        assertThat(savedTime).isAfter(oldTime);
+        readAsOwner(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].listId").value(modified.getId()))
+                .andExpect(jsonPath("$[0].foodCount").value(1));
+
+        addFood(modified.getId(), food.getId())
+                .andExpect(status().isConflict());
+        OffsetDateTime timeAfterRejectedAddition = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM comparison_lists WHERE id = ?",
+                (resultSet, rowNum) -> resultSet.getObject(1, OffsetDateTime.class),
+                modified.getId());
+        assertThat(timeAfterRejectedAddition).isEqualTo(savedTime);
+    }
+
+    @Test
     void appendsAfterTheHighestDisplayOrderWhenAnOrderIsMissing() throws Exception {
         ComparisonList list = saveOwnerList("빈 순서가 있는 목록");
         Food first = saveFood("두부");
