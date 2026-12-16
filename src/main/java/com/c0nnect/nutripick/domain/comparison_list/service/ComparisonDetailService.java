@@ -42,8 +42,6 @@ public class ComparisonDetailService {
             throw new CustomException(ErrorCode.FORBIDDEN);
         }
 
-        long foodCount = comparisonListItemRepository.countByComparisonList_Id(listId); // 식품 개수
-
         BasisResponse basis = new BasisResponse(list.getBasisValue(), list.getBasisUnit()); // 비교값
 
         List<ComparisonListNutrient> nutrients = // 해당 비교목록의 관심영양성분 리스트
@@ -81,7 +79,7 @@ public class ComparisonDetailService {
         return new ComparisonDetailResponse(
                 listId,
                 list.getListName(),
-                foodCount,
+                items.size(),
                 basis,
                 nutrientResponses,
                 foodResponses
