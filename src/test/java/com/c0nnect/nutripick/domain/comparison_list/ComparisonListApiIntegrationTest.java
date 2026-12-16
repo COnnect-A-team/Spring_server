@@ -52,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -503,6 +504,72 @@ class ComparisonListApiIntegrationTest {
         }
 
         assertEquals(10, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    @Test
+    void deletesOwnedListAndItsSettingsWhilePreservingSharedFood() throws Exception {
+        ComparisonList target = saveOwnerList("삭제할 목록");
+        ComparisonList remaining = saveOwnerList("남길 목록");
+        Food sharedFood = saveFood("두부");
+        comparisonItems.saveAllAndFlush(List.of(
+                ComparisonListItem.createLocal(target, sharedFood, (short) 1),
+                ComparisonListItem.createLocal(remaining, sharedFood, (short) 1)
+        ));
+        comparisonNutrients.saveAndFlush(ComparisonListNutrient.createLocal(
+                target, NutrientCode.PROTEIN, Priority.HIGH, Direction.HIGHER, (short) 1));
+
+        deleteAsOwner(target.getId())
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
+
+        assertThat(comparisonLists.findById(target.getId())).isEmpty();
+        assertEquals(0, comparisonItems.countByComparisonList_Id(target.getId()));
+        assertThat(comparisonNutrients.findByComparisonList_IdOrderByDisplayOrder(target.getId())).isEmpty();
+        assertTrue(foods.existsById(sharedFood.getId()));
+        assertEquals(1, comparisonItems.countByComparisonList_Id(remaining.getId()));
+        readAsOwner(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].listId").value(remaining.getId()));
+        readAsOwner(get(PATH + "/{listId}", target.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void requiresAuthenticationToDeleteAList() throws Exception {
+        ComparisonList list = saveOwnerList("내 목록");
+
+        mvc.perform(delete(PATH + "/{listId}", list.getId()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        assertTrue(comparisonLists.existsById(list.getId()));
+    }
+
+    @Test
+    void forbidsDeletingAnotherUsersList() throws Exception {
+        ComparisonList list = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자의 목록", null, Unit.g));
+
+        deleteAsOwner(list.getId())
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        assertTrue(comparisonLists.existsById(list.getId()));
+    }
+
+    @Test
+    void returnsNotFoundWhenDeletingAnUnknownList() throws Exception {
+        deleteAsOwner(Long.MAX_VALUE)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listId"));
+    }
+
+    private ResultActions deleteAsOwner(long listId) throws Exception {
+        return mvc.perform(delete(PATH + "/{listId}", listId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(owner.getId())));
     }
 
     private ComparisonList saveOwnerList(String name) {
