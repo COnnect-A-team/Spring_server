@@ -15,6 +15,7 @@ import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,12 +28,13 @@ public class ComparisonDetailService {
     private final ComparisonListNutrientRepository comparisonListNutrientRepository;
     private final FoodNutritionRepository foodNutritionRepository;
 
+    @Transactional(readOnly = true)
     public ComparisonDetailResponse comparisonDetail(long userId, long listId){
         ComparisonList list =  comparisonListRepository.findById(listId) // 비교목록 존재 여부 확인
                 .orElseThrow(
                         () -> CustomException.forField(
                                 ErrorCode.NOT_FOUND,
-                                "list",
+                                "listId",
                                 "해당 비교목록을 찾을 수 없습니다."
                         )
         );
