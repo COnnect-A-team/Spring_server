@@ -1,4 +1,4 @@
-package com.c0nnect.nutripick.domain.comparison_list.service.impl;
+package com.c0nnect.nutripick.domain.comparison_list.service;
 
 import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
@@ -7,7 +7,7 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.Comparis
 import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
-import com.c0nnect.nutripick.domain.comparison_list.service.ComparisonListService;
+import com.c0nnect.nutripick.domain.food.model.BasisResponse;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
@@ -23,7 +23,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
-public class CreateComparisonListServiceImpl implements ComparisonListService {
+public class CreateComparisonListService{
     private final ComparisonListRepository comparisonListRepository;
     private final ComparisonListNutrientRepository comparisonListNutrientRepository;
     private final UserRepository userRepository;
@@ -146,7 +146,7 @@ public class CreateComparisonListServiceImpl implements ComparisonListService {
         return new CreateComparisonListResponse(
                 list.getId(),
                 listName,
-                new CreateComparisonListResponse.BasisResponse(list.getBasisValue(), list.getBasisUnit()),
+                new BasisResponse(list.getBasisValue(), list.getBasisUnit()),
                 nutrientResponses
         );
     }
