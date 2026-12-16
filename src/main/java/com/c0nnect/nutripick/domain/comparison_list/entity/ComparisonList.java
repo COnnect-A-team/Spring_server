@@ -110,4 +110,8 @@ public class ComparisonList {
         }
     }
 
+    public void touch(){
+        this.updatedAt = OffsetDateTime.now();
+    }
+
 }

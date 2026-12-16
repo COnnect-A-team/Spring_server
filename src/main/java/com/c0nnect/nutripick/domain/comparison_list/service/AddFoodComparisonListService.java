@@ -66,5 +66,6 @@ public class AddFoodComparisonListService {
                 );
 
         comparisonListItemRepository.save(item);
+        list.touch(); // 비교목록 updatedAt 변경
     }
 }
