@@ -507,6 +507,74 @@ class ComparisonListApiIntegrationTest {
     }
 
     @Test
+    void removesOnlyTheSelectedFoodAndUpdatesTheListTimestamp() throws Exception {
+        ComparisonList target = saveOwnerList("식품을 삭제할 목록");
+        ComparisonList other = saveOwnerList("다른 목록");
+        Food first = saveFood("두부");
+        Food removed = saveFood("우유");
+        Food last = saveFood("사과");
+        comparisonItems.saveAllAndFlush(List.of(
+                ComparisonListItem.createLocal(target, first, (short) 1),
+                ComparisonListItem.createLocal(target, removed, (short) 2),
+                ComparisonListItem.createLocal(target, last, (short) 3),
+                ComparisonListItem.createLocal(other, removed, (short) 1)
+        ));
+        OffsetDateTime oldTime = OffsetDateTime.parse("2020-01-01T00:00:00Z");
+        jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?", oldTime, target.getId());
+
+        removeFoodAsOwner(target.getId(), removed.getId())
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
+
+        readAsOwner(get(PATH + "/{listId}", target.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foodCount").value(2))
+                .andExpect(jsonPath("$.foods.length()").value(2))
+                .andExpect(jsonPath("$.foods[0].foodId").value(first.getId()))
+                .andExpect(jsonPath("$.foods[0].displayOrder").value(1))
+                .andExpect(jsonPath("$.foods[1].foodId").value(last.getId()))
+                .andExpect(jsonPath("$.foods[1].displayOrder").value(2));
+        readAsOwner(get(PATH + "/{listId}", other.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foods[0].foodId").value(removed.getId()));
+        assertTrue(foods.existsById(removed.getId()));
+        assertThat(comparisonLists.findById(target.getId()).orElseThrow().getUpdatedAt()).isAfter(oldTime);
+    }
+
+    @Test
+    void requiresAuthenticationToRemoveFood() throws Exception {
+        ComparisonList list = saveOwnerList("내 목록");
+        Food food = saveFood("두부");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+
+        mvc.perform(delete(PATH + "/{listId}/foods/{foodId}", list.getId(), food.getId()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        assertEquals(1, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    @Test
+    void forbidsRemovingFoodFromAnotherUsersList() throws Exception {
+        ComparisonList list = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자의 목록", null, Unit.g));
+        Food food = saveFood("두부");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+
+        removeFoodAsOwner(list.getId(), food.getId())
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertEquals(1, comparisonItems.countByComparisonList_Id(list.getId()));
+    }
+
+    @Test
+    void returnsNotFoundWhenRemovingFoodFromAnUnknownList() throws Exception {
+        removeFoodAsOwner(Long.MAX_VALUE, saveFood("두부").getId())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listId"));
+    }
+
+    @Test
     void deletesOwnedListAndItsSettingsWhilePreservingSharedFood() throws Exception {
         ComparisonList target = saveOwnerList("삭제할 목록");
         ComparisonList remaining = saveOwnerList("남길 목록");
@@ -565,6 +633,25 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listId"));
+    }
+
+    @Test
+    void returnsNotFoundWhenFoodIsRegisteredOnlyInAnotherList() throws Exception {
+        ComparisonList target = saveOwnerList("내 목록");
+        ComparisonList other = saveOwnerList("다른 목록");
+        Food food = saveFood("두부");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(other, food, (short) 1));
+
+        removeFoodAsOwner(target.getId(), food.getId())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("foodId"));
+        assertEquals(1, comparisonItems.countByComparisonList_Id(other.getId()));
+    }
+
+    private ResultActions removeFoodAsOwner(long listId, long foodId) throws Exception {
+        return mvc.perform(delete(PATH + "/{listId}/foods/{foodId}", listId, foodId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(owner.getId())));
     }
 
     private ResultActions deleteAsOwner(long listId) throws Exception {

@@ -23,8 +23,9 @@ public class ComparisonListController {
     private final CreateComparisonListService createComparisonListService;
     private final ComparisonListService ComparisonListService;
     private final ComparisonDetailService comparisonDetailService;
-    private final AddFoodComparisonListService addFoodComparisonListService;
     private final DeleteComparisonListService deleteComparisonListService;
+    private final AddFoodComparisonListService addFoodComparisonListService;
+    private final DeleteComparisonListItemService deleteComparisonListItemService;
 
     @PostMapping
     public CreateComparisonListResponse CreateComparisonList(
@@ -47,6 +48,13 @@ public class ComparisonListController {
         return comparisonDetailService.comparisonDetail(userId, listId);
     }
 
+    @DeleteMapping("/{listId}")
+    public void DeleteComparisonList(
+            @CurrentUserId @Parameter(hidden = true) Long userId,
+            @PathVariable(name = "listId") Long listId){
+        deleteComparisonListService.deleteComparisonList(userId, listId);
+    }
+
     @PostMapping("/{listId}/foods")
     public void AddFoodComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
@@ -55,11 +63,11 @@ public class ComparisonListController {
         addFoodComparisonListService.addFoodComparisonList(userId, listId, request);
     }
 
-    @DeleteMapping("/{listId}")
-    public void DeleteComparisonList(
+    @DeleteMapping("/{listId}/foods/{foodId}")
+    public void DeleteComparisonListItem(
             @CurrentUserId @Parameter(hidden = true) Long userId,
-            @PathVariable(name = "listId") Long listId){
-        deleteComparisonListService.deleteComparisonList(userId, listId);
+            @PathVariable(name = "listId") Long listId,
+            @PathVariable(name = "foodId") Long foodId){
+        deleteComparisonListItemService.deleteComparisonListItem(userId, listId, foodId);
     }
-
 }
