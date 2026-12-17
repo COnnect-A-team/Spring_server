@@ -5,10 +5,7 @@ import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparison
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonDetailResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonListResponse;
-import com.c0nnect.nutripick.domain.comparison_list.service.AddFoodComparisonListService;
-import com.c0nnect.nutripick.domain.comparison_list.service.ComparisonDetailService;
-import com.c0nnect.nutripick.domain.comparison_list.service.CreateComparisonListService;
-import com.c0nnect.nutripick.domain.comparison_list.service.ComparisonListService;
+import com.c0nnect.nutripick.domain.comparison_list.service.*;
 import com.c0nnect.nutripick.global.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -27,6 +24,7 @@ public class ComparisonListController {
     private final ComparisonListService ComparisonListService;
     private final ComparisonDetailService comparisonDetailService;
     private final AddFoodComparisonListService addFoodComparisonListService;
+    private final DeleteComparisonListItemService deleteComparisonListItemService;
 
     @PostMapping
     public CreateComparisonListResponse CreateComparisonList(
@@ -57,4 +55,11 @@ public class ComparisonListController {
         addFoodComparisonListService.addFoodComparisonList(userId, listId, request);
     }
 
+    @DeleteMapping("/{listId}/foods/{foodId}")
+    public void DeleteComparisonListItem(
+            @CurrentUserId @Parameter(hidden = true) Long userId,
+            @PathVariable(name = "listId") Long listId,
+            @PathVariable(name = "foodId") Long foodId){
+        deleteComparisonListItemService.deleteComparisonListItem(userId, listId, foodId);
+    }
 }
