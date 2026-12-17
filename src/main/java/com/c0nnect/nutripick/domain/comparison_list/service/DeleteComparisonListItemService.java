@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class DeleteComparisonListItemService {
@@ -31,6 +33,15 @@ public class DeleteComparisonListItemService {
                 );
 
         comparisonListItemRepository.delete(item);
+
+        List<ComparisonListItem> items
+                = comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
+
+        short displayOrder = 1;
+
+        for(ComparisonListItem remainingItem : items){
+            remainingItem.setDisplayOrder(displayOrder++);
+        }
 
         list.touch();
     }

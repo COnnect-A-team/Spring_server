@@ -57,4 +57,8 @@ public class ComparisonListItem {
         );
     }
 
+    public void setDisplayOrder(short displayOrder){
+        this.displayOrder = displayOrder;
+    }
+
 }

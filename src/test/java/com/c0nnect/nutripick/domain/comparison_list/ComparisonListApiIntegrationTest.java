@@ -533,7 +533,7 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(jsonPath("$.foods[0].foodId").value(first.getId()))
                 .andExpect(jsonPath("$.foods[0].displayOrder").value(1))
                 .andExpect(jsonPath("$.foods[1].foodId").value(last.getId()))
-                .andExpect(jsonPath("$.foods[1].displayOrder").value(3));
+                .andExpect(jsonPath("$.foods[1].displayOrder").value(2));
         readAsOwner(get(PATH + "/{listId}", other.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.foods[0].foodId").value(removed.getId()));
