@@ -54,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -657,6 +658,176 @@ class ComparisonListApiIntegrationTest {
     private ResultActions deleteAsOwner(long listId) throws Exception {
         return mvc.perform(delete(PATH + "/{listId}", listId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(owner.getId())));
+    }
+
+    @Test
+    void renamingAListKeepsItsBasisAndNutrients() throws Exception {
+        ComparisonList list = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(owner, "기존 이름", new BigDecimal("200"), Unit.g));
+        comparisonNutrients.saveAndFlush(ComparisonListNutrient.createLocal(
+                list, NutrientCode.PROTEIN, Priority.HIGH, Direction.HIGHER, (short) 1));
+
+        patchListAsOwner(list.getId(), """
+                {"listName":"새 이름"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.listName").value("새 이름"))
+                .andExpect(jsonPath("$.basis.value").value(200.0))
+                .andExpect(jsonPath("$.basis.unit").value("g"))
+                .andExpect(jsonPath("$.nutrients[0].nutrientCode").value("protein"));
+        assertEquals("새 이름", comparisonLists.findById(list.getId()).orElseThrow().getListName());
+    }
+
+    @Test
+    void updatesBasisValueAndUnitIndependently() throws Exception {
+        ComparisonList list = saveOwnerList("기준량 변경 목록");
+
+        patchListAsOwner(list.getId(), """
+                {"basis":{"value":200,"unit":null}}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.basis.value").value(200.0))
+                .andExpect(jsonPath("$.basis.unit").value("g"));
+        patchListAsOwner(list.getId(), """
+                {"basis":{"unit":"mL"}}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.basis.value").value(200.0))
+                .andExpect(jsonPath("$.basis.unit").value("mL"));
+        readAsOwner(get(PATH + "/{listId}", list.getId()))
+                .andExpect(jsonPath("$.basis.value").value(200.0))
+                .andExpect(jsonPath("$.basis.unit").value("mL"));
+    }
+
+    @Test
+    void replacesNutrientsInRequestOrderAndKeepsOtherListsIntact() throws Exception {
+        ComparisonList target = saveOwnerList("수정할 목록");
+        ComparisonList other = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자 목록", null, Unit.g));
+        comparisonNutrients.saveAllAndFlush(List.of(
+                ComparisonListNutrient.createLocal(target, NutrientCode.PROTEIN, Priority.LOW, Direction.HIGHER, (short) 1),
+                ComparisonListNutrient.createLocal(target, NutrientCode.SUGAR, Priority.NORMAL, Direction.HIGHER, (short) 2),
+                ComparisonListNutrient.createLocal(other, NutrientCode.CALCIUM, Priority.HIGH, Direction.HIGHER, (short) 1)
+        ));
+
+        patchListAsOwner(target.getId(), """
+                {"nutrients":[
+                    {"nutrientCode":"sugar","priority":"HIGH","direction":"LOWER"},
+                    {"nutrientCode":"sodium","priority":"LOW","direction":"LOWER"}
+                ]}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nutrients[0].nutrientCode").value("sugar"))
+                .andExpect(jsonPath("$.nutrients[1].nutrientCode").value("sodium"));
+
+        readAsOwner(get(PATH + "/{listId}", target.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nutrients.length()").value(2))
+                .andExpect(jsonPath("$.nutrients[0].nutrientCode").value("sugar"))
+                .andExpect(jsonPath("$.nutrients[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.nutrients[0].direction").value("LOWER"))
+                .andExpect(jsonPath("$.nutrients[1].nutrientCode").value("sodium"));
+        assertThat(comparisonNutrients.findByComparisonList_IdOrderByDisplayOrder(other.getId()))
+                .extracting(ComparisonListNutrient::getId)
+                .containsExactly(new ComparisonListNutrientId(other.getId(), NutrientCode.CALCIUM));
+    }
+
+    @Test
+    void anEmptyNutrientArrayReappliesOnboardingInSelectionOrder() throws Exception {
+        owner.updateOnboarding(owner.getName(), true, List.of(
+                new NutrientSelection(NutrientCode.SUGAR, Priority.HIGH, Direction.LOWER, 2),
+                new NutrientSelection(NutrientCode.PROTEIN, Priority.LOW, Direction.HIGHER, 1)
+        ));
+        owner = users.saveAndFlush(owner);
+        ComparisonList list = saveOwnerList("온보딩을 다시 적용할 목록");
+
+        patchListAsOwner(list.getId(), """
+                {"nutrients":[]}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nutrients.length()").value(2))
+                .andExpect(jsonPath("$.nutrients[0].nutrientCode").value("protein"))
+                .andExpect(jsonPath("$.nutrients[1].nutrientCode").value("sugar"));
+        assertThat(comparisonNutrients.findByComparisonList_IdOrderByDisplayOrder(list.getId()))
+                .extracting(ComparisonListNutrient::getId)
+                .containsExactly(new ComparisonListNutrientId(list.getId(), NutrientCode.PROTEIN),
+                        new ComparisonListNutrientId(list.getId(), NutrientCode.SUGAR));
+    }
+
+    @Test
+    void rollsBackTheListRenameWhenOnboardingSettingsAreMissing() throws Exception {
+        ComparisonList list = saveOwnerList("기존 이름");
+
+        patchListAsOwner(list.getId(), """
+                {"listName":"저장되면 안 되는 이름","nutrients":[]}
+                """)
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"))
+                .andExpect(jsonPath("$.details.reason").value("ONBOARDING_NUTRIENTS_REQUIRED"));
+        assertEquals("기존 이름", comparisonLists.findById(list.getId()).orElseThrow().getListName());
+    }
+
+    @Test
+    void permitsAChangeToItsOwnNormalizedNameAndRejectsAnotherListsName() throws Exception {
+        ComparisonList target = saveOwnerList("아침 Protein");
+        saveOwnerList("저녁 비교");
+
+        patchListAsOwner(target.getId(), """
+                {"listName":"아침protein"}
+                """).andExpect(status().isOk());
+        patchListAsOwner(target.getId(), """
+                {"listName":"저녁비교"}
+                """)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listName"));
+        assertEquals("아침protein", comparisonLists.findById(target.getId()).orElseThrow().getListName());
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidPatchRequests")
+    void rejectsInvalidPatchRequestsWithoutSavingTheNewName(String changes) throws Exception {
+        ComparisonList list = saveOwnerList("기존 이름");
+
+        patchListAsOwner(list.getId(), """
+                {"listName":"저장되면 안 되는 이름",%s}
+                """.formatted(changes))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        assertEquals("기존 이름", comparisonLists.findById(list.getId()).orElseThrow().getListName());
+    }
+
+    static Stream<String> invalidPatchRequests() {
+        return Stream.of(
+                "\"basis\":{\"value\":0.0004}",
+                "\"nutrients\":[null]",
+                "\"nutrients\":[{\"nutrientCode\":\"protein\",\"direction\":\"HIGHER\"}]",
+                "\"nutrients\":[%s,%s]".formatted(PROTEIN, PROTEIN),
+                "\"nutrients\":[%s]".formatted(String.join(",", java.util.Collections.nCopies(11, PROTEIN)))
+        );
+    }
+
+    @Test
+    void requiresAuthenticationAndOwnershipAndReturnsNotFoundForAMissingList() throws Exception {
+        ComparisonList otherList = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자 목록", null, Unit.g));
+
+        mvc.perform(patch(PATH + "/{listId}", otherList.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        patchListAsOwner(otherList.getId(), "{}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        patchListAsOwner(Long.MAX_VALUE, "{}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    private ResultActions patchListAsOwner(long listId, String body) throws Exception {
+        return readAsOwner(patch(PATH + "/{listId}", listId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private ComparisonList saveOwnerList(String name) {
