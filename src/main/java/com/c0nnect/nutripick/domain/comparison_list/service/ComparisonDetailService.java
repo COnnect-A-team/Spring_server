@@ -1,6 +1,7 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonDetailResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.NutrientResponse;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItem;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrient;
@@ -47,10 +48,10 @@ public class ComparisonDetailService {
         List<ComparisonListNutrient> nutrients = // 해당 비교목록의 관심영양성분 리스트
                 comparisonListNutrientRepository.findByComparisonList_IdOrderByDisplayOrder(listId);
 
-        List<ComparisonDetailResponse.NutrientResponse> nutrientResponses = new ArrayList<>();
+        List<NutrientResponse> nutrientResponses = new ArrayList<>();
 
         for(ComparisonListNutrient nutrient : nutrients){ // 각 영양성분 선호정보 하나씩 꺼내서 응답용 객체배열에 추가
-            nutrientResponses.add(new ComparisonDetailResponse.NutrientResponse(
+            nutrientResponses.add(new NutrientResponse(
                     NutrientCode.fromCode(nutrient.getId().getNutrientCode()),
                     nutrient.getPriority(),
                     nutrient.getDirection()
