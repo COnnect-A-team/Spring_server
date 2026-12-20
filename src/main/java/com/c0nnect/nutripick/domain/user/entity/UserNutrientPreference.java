@@ -2,6 +2,7 @@ package com.c0nnect.nutripick.domain.user.entity;
 
 import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import jakarta.persistence.CheckConstraint;
@@ -28,7 +29,7 @@ import org.hibernate.annotations.UpdateTimestamp;
         name = "ck_preference_selection_order", constraint = "selection_order between 1 and 2"))
 @IdClass(UserNutrientPreference.Key.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class UserNutrientPreference {
+public class UserNutrientPreference extends TimeStampEntity {
     public record Key(Long user, String nutrientCode) implements Serializable {}
 
     @Id
@@ -56,11 +57,6 @@ public class UserNutrientPreference {
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @ColumnDefault("CURRENT_TIMESTAMP")
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     UserNutrientPreference(User user, String nutrientCode) {
         this.user = user;

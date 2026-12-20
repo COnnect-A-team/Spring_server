@@ -2,6 +2,7 @@ package com.c0nnect.nutripick.domain.comparison_list.entity;
 
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.user.entity.User;
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import jakarta.persistence.*;
@@ -20,7 +21,7 @@ import java.time.OffsetDateTime;
 @Getter
 @Table(name = "comparison_lists")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ComparisonList {
+public class ComparisonList extends TimeStampEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -46,11 +47,6 @@ public class ComparisonList {
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @ColumnDefault("CURRENT_TIMESTAMP")
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     private ComparisonList(
             User user , String listName, BigDecimal basisValue, Unit basisUnit

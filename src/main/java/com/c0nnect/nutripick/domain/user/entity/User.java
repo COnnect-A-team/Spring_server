@@ -1,6 +1,7 @@
 package com.c0nnect.nutripick.domain.user.entity;
 
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import jakarta.persistence.CascadeType;
@@ -32,7 +33,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Getter
 @Table(name = "users", uniqueConstraints = @UniqueConstraint(name = "uq_users_google_id", columnNames = "google_id"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class User {
+public class User extends TimeStampEntity {
 
     @Id
     @Column(nullable = false)
@@ -69,10 +70,6 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     private User(String email, String passwordHash, String name) {
         this.email = email;

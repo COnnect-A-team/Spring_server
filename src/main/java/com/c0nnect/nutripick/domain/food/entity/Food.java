@@ -1,11 +1,11 @@
 package com.c0nnect.nutripick.domain.food.entity;
 
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
 
@@ -13,7 +13,7 @@ import java.time.OffsetDateTime;
 @Getter
 @Table(name = "foods")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Food {
+public class Food extends TimeStampEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -32,10 +32,6 @@ public class Food {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     private Food(String foodName, String manufacturerName, String foodCategory){
         this.foodName = foodName;
