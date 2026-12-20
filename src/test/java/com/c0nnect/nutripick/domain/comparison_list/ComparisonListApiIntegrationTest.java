@@ -786,24 +786,33 @@ class ComparisonListApiIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("invalidPatchRequests")
-    void rejectsInvalidPatchRequestsWithoutSavingTheNewName(String changes) throws Exception {
+    void rejectsInvalidPatchRequestsWithoutSavingTheNewName(String changes, String field) throws Exception {
         ComparisonList list = saveOwnerList("기존 이름");
 
         patchListAsOwner(list.getId(), """
                 {"listName":"저장되면 안 되는 이름",%s}
                 """.formatted(changes))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value(field));
         assertEquals("기존 이름", comparisonLists.findById(list.getId()).orElseThrow().getListName());
     }
 
-    static Stream<String> invalidPatchRequests() {
+    static Stream<Arguments> invalidPatchRequests() {
         return Stream.of(
-                "\"basis\":{\"value\":0.0004}",
-                "\"nutrients\":[null]",
-                "\"nutrients\":[{\"nutrientCode\":\"protein\",\"direction\":\"HIGHER\"}]",
-                "\"nutrients\":[%s,%s]".formatted(PROTEIN, PROTEIN),
-                "\"nutrients\":[%s]".formatted(String.join(",", java.util.Collections.nCopies(11, PROTEIN)))
+                Arguments.of("\"basis\":{\"value\":0.0004}", "basis.value"),
+                Arguments.of("\"basis\":{\"value\":-1}", "basis.value"),
+                Arguments.of("\"basis\":{\"value\":10000000}", "basis.value"),
+                Arguments.of("\"nutrients\":[null]", "nutrients[0]"),
+                Arguments.of("\"nutrients\":[{\"priority\":\"LOW\",\"direction\":\"HIGHER\"}]",
+                        "nutrients[0].nutrientCode"),
+                Arguments.of("\"nutrients\":[{\"nutrientCode\":\"protein\",\"direction\":\"HIGHER\"}]",
+                        "nutrients[0].priority"),
+                Arguments.of("\"nutrients\":[{\"nutrientCode\":\"protein\",\"priority\":\"LOW\"}]",
+                        "nutrients[0].direction"),
+                Arguments.of("\"nutrients\":[%s,%s]".formatted(PROTEIN, PROTEIN), "nutrients"),
+                Arguments.of("\"nutrients\":[%s]".formatted(String.join(",", java.util.Collections.nCopies(11, PROTEIN))),
+                        "nutrients")
         );
     }
 

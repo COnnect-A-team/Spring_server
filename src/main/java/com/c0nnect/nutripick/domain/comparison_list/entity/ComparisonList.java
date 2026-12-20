@@ -62,21 +62,7 @@ public class ComparisonList extends TimeStampEntity {
     ){
         if(listName == null || listName.isBlank()){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
-        basisValue = (basisValue == null) ? BigDecimal.valueOf(100) : basisValue;
-
-        basisValue = basisValue.setScale(3, RoundingMode.DOWN);
-
-        if(basisValue.precision() > 10){
-                    throw CustomException.forField(
-                            ErrorCode.INVALID_REQUEST,"basis.value", "비교 기준량은 9,999,999.999 이하여야 합니다."
-                    );
-        }
-
-        if(basisValue.signum() != 1 ){
-                throw CustomException.forField(
-                        ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 0보다 커야합니다."
-            );
-        }
+        basisValue = validateBasisValue(basisValue == null ? BigDecimal.valueOf(100) : basisValue);
 
         if(basisUnit == null){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
@@ -90,10 +76,7 @@ public class ComparisonList extends TimeStampEntity {
 
     public void setComparisonList(String listName, BigDecimal basisValue, Unit basisUnit){
         if (basisValue != null) {
-            basisValue = basisValue.setScale(3, RoundingMode.DOWN);
-            if (basisValue.signum() <= 0 || basisValue.precision() > 10) {
-                throw new CustomException(ErrorCode.INVALID_REQUEST);
-            }
+            basisValue = validateBasisValue(basisValue);
         }
         if(listName != null && !listName.isBlank()){
             this.listName = listName;
@@ -104,6 +87,21 @@ public class ComparisonList extends TimeStampEntity {
         if(basisUnit != null){
             this.basisUnit = basisUnit;
         }
+    }
+
+    private static BigDecimal validateBasisValue(BigDecimal value) {
+        BigDecimal normalized = value.setScale(3, RoundingMode.DOWN);
+        if (normalized.precision() > 10) {
+            throw CustomException.forField(
+                    ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 9,999,999.999 이하여야 합니다."
+            );
+        }
+        if (normalized.signum() <= 0) {
+            throw CustomException.forField(
+                    ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 0보다 커야 합니다."
+            );
+        }
+        return normalized;
     }
 
     public void touch(){

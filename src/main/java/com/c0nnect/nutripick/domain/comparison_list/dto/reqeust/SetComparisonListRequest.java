@@ -1,6 +1,6 @@
 package com.c0nnect.nutripick.domain.comparison_list.dto.reqeust;
 
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.NutrientResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparisonListRequest.NutrientRequest;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -13,7 +13,7 @@ public record SetComparisonListRequest(
         String listName,
         BasisRequest basis,
         @Size(max = 10, message = "관심 영양소는 최대 10개까지 설정할 수 있습니다.")
-        List<@NotNull @Valid NutrientResponse> nutrients
+        List<@NotNull @Valid NutrientRequest> nutrients
 ) {
     public record BasisRequest(
             BigDecimal value,

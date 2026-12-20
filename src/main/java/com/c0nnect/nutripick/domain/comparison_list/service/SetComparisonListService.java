@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
+import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparisonListRequest.NutrientRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.SetComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.NutrientResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.SetComparisonListResponse;
@@ -88,7 +89,7 @@ public class SetComparisonListService {
         );
     }
 
-    private List<NutrientResponse> updateNutrients(ComparisonList list, List<NutrientResponse> requested) {
+    private List<NutrientResponse> updateNutrients(ComparisonList list, List<NutrientRequest> requested) {
         List<ComparisonListNutrient> existing =
                 comparisonListNutrientRepository.findByComparisonList_IdOrderByDisplayOrder(list.getId());
 
@@ -110,20 +111,12 @@ public class SetComparisonListService {
                 );
             }
             requested = selections.stream()
-                    .map(item -> new NutrientResponse(item.nutrientCode(), item.priority(), item.direction()))
+                    .map(item -> new NutrientRequest(item.nutrientCode(), item.priority(), item.direction()))
                     .toList();
         }
 
         Set<NutrientCode> seen = EnumSet.noneOf(NutrientCode.class);
-        for (int index = 0; index < requested.size(); index++) {
-            NutrientResponse item = requested.get(index);
-            if (item.nutrientCode() == null || item.priority() == null || item.direction() == null) {
-                throw CustomException.forField(
-                        ErrorCode.INVALID_REQUEST,
-                        "nutrients[" + index + "]",
-                        "영양성분 코드, 중요도, 선호 방향은 필수입니다."
-                );
-            }
+        for (NutrientRequest item : requested) {
             if (!seen.add(item.nutrientCode())) {
                 throw CustomException.forField(
                         ErrorCode.INVALID_REQUEST, "nutrients", "영양성분을 중복 설정할 수 없습니다."
@@ -137,7 +130,7 @@ public class SetComparisonListService {
         }
 
         short displayOrder = 1;
-        for (NutrientResponse item : requested) {
+        for (NutrientRequest item : requested) {
             ComparisonListNutrient saved = existingByCode.remove(item.nutrientCode());
             if (saved == null) {
                 comparisonListNutrientRepository.save(ComparisonListNutrient.createLocal(
@@ -150,6 +143,8 @@ public class SetComparisonListService {
         }
 
         comparisonListNutrientRepository.deleteAll(existingByCode.values());
-        return requested;
+        return requested.stream()
+                .map(item -> new NutrientResponse(item.nutrientCode(), item.priority(), item.direction()))
+                .toList();
     }
 }
