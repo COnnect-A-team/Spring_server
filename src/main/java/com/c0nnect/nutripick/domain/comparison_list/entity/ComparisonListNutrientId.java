@@ -1,6 +1,6 @@
-package com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient;
+package com.c0nnect.nutripick.domain.comparison_list.entity;
 
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;

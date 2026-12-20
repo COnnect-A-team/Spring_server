@@ -1,20 +1,20 @@
 package com.c0nnect.nutripick.domain.comparison_list;
 
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItem;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrient;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrientId;
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrient;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrientId;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;
 import com.c0nnect.nutripick.domain.user.entity.User;
-import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection.Direction;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection.Priority;
+import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.security.AccessTokenIssuer;
 import java.math.BigDecimal;

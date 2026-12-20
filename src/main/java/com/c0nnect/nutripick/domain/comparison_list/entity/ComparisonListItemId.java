@@ -1,4 +1,4 @@
-package com.c0nnect.nutripick.domain.comparison_list.entity.ListItem;
+package com.c0nnect.nutripick.domain.comparison_list.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;

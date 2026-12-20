@@ -1,6 +1,6 @@
-package com.c0nnect.nutripick.domain.comparison_list.dto.reqeust;
+package com.c0nnect.nutripick.domain.comparison_list.dto.request;
 
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import jakarta.validation.Valid;

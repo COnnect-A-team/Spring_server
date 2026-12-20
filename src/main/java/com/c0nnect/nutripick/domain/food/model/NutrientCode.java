@@ -1,4 +1,4 @@
-package com.c0nnect.nutripick.domain.comparison_list.model;
+package com.c0nnect.nutripick.domain.food.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;

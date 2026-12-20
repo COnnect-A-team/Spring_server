@@ -1,13 +1,14 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
-import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.CreateComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.BasisResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.NutrientResponse;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrient;
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrient;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
-import com.c0nnect.nutripick.domain.food.model.BasisResponse;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
@@ -122,7 +123,7 @@ public class CreateComparisonListService{
             throw e; // 목록명 중복 외의 DB 제약 위반은 원래 예외를 다시 던짐
         }
 
-        List<CreateComparisonListResponse.NutrientResponse> nutrientResponses = new ArrayList<>(); // 관심 영양성분 응답 리스트
+        List<NutrientResponse> nutrientResponses = new ArrayList<>(); // 관심 영양성분 응답 리스트
 
         for(short i = 0; i < nutrients.size(); i++){ // 비교목록 관심 영양성분 개수 만큼 실행됨
             ComparisonListNutrient listNutrient =
@@ -136,8 +137,8 @@ public class CreateComparisonListService{
 
             comparisonListNutrientRepository.save(listNutrient); // 리스트별 관심영양성분 하나 저장
 
-            nutrientResponses.add(new CreateComparisonListResponse.NutrientResponse( // 관심 영양성분 리스트에 추가
-                    nutrients.get(i).nutrientCode().code(), // 영양성분 코드를 소문자로 변환
+            nutrientResponses.add(new NutrientResponse( // 관심 영양성분 리스트에 추가
+                    nutrients.get(i).nutrientCode(),
                     listNutrient.getPriority(),
                     listNutrient.getDirection()
             ));
