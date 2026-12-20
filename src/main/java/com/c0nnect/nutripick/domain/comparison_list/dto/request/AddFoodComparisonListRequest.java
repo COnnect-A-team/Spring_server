@@ -1,4 +1,4 @@
-package com.c0nnect.nutripick.domain.comparison_list.dto.reqeust;
+package com.c0nnect.nutripick.domain.comparison_list.dto.request;
 
 import jakarta.validation.constraints.NotNull;
 

@@ -1,7 +1,6 @@
-package com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient;
+package com.c0nnect.nutripick.domain.comparison_list.entity;
 
-import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import com.c0nnect.nutripick.global.error.CustomException;

@@ -1,16 +1,16 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.BasisResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonDetailResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.NutrientResponse;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItem;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient.ComparisonListNutrient;
-import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrient;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
-import com.c0nnect.nutripick.domain.food.model.BasisResponse;
+import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;

@@ -1,11 +1,11 @@
 package com.c0nnect.nutripick.domain.comparison_list.controller;
 
-import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.AddFoodComparisonListRequest;
-import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.CreateComparisonListRequest;
-import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.SetComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.AddFoodComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.CreateComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.SetComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonDetailResponse;
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonListResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.SetComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.service.*;
 import com.c0nnect.nutripick.global.security.CurrentUserId;

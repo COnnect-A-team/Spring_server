@@ -1,9 +1,9 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
-import com.c0nnect.nutripick.domain.comparison_list.dto.reqeust.AddFoodComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.AddFoodComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItem;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItemId;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItemId;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;

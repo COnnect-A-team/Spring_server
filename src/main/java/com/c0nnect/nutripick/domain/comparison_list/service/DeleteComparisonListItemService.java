@@ -1,8 +1,8 @@
 package com.c0nnect.nutripick.domain.comparison_list.service;
 
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItem;
-import com.c0nnect.nutripick.domain.comparison_list.entity.ListItem.ComparisonListItemId;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
+import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItemId;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
