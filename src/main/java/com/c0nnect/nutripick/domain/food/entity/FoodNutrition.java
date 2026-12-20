@@ -1,6 +1,7 @@
 package com.c0nnect.nutripick.domain.food.entity;
 
 import com.c0nnect.nutripick.domain.food.model.Unit;
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -16,7 +17,7 @@ import java.util.Locale;
 @Getter
 @Table(name = "food_nutrition")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class FoodNutrition {
+public class FoodNutrition extends TimeStampEntity {
 
     @Id
     private Long foodId;
@@ -86,10 +87,6 @@ public class FoodNutrition {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     private FoodNutrition(
             Food food, BigDecimal basisValue, String basisUnit, String servingText, BigDecimal energy, BigDecimal carbohydrate,

@@ -3,6 +3,7 @@ package com.c0nnect.nutripick.domain.comparison_list.entity.ListNutrient;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.model.NutrientCode;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
+import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import jakarta.persistence.*;
@@ -11,7 +12,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
 
@@ -19,7 +19,7 @@ import java.time.OffsetDateTime;
 @Getter
 @Table(name = "comparison_list_nutrients")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ComparisonListNutrient {
+public class ComparisonListNutrient extends TimeStampEntity {
 
     @EmbeddedId
     private ComparisonListNutrientId id;
@@ -45,11 +45,6 @@ public class ComparisonListNutrient {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
-
-    @ColumnDefault("CURRENT_TIMESTAMP")
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private OffsetDateTime updatedAt;
 
     private ComparisonListNutrient(
             ComparisonList list, NutrientCode nutrientCode, NutrientSelection.Priority priority,
@@ -81,5 +76,15 @@ public class ComparisonListNutrient {
                 direction,
                 displayOrder
         );
+    }
+
+    public void updateSelection(
+            NutrientSelection.Priority priority,
+            NutrientSelection.Direction direction,
+            short displayOrder
+    ) {
+        this.priority = priority;
+        this.direction = direction;
+        this.displayOrder = displayOrder;
     }
 }

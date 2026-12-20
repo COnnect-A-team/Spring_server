@@ -15,12 +15,6 @@ public record ComparisonDetailResponse(
         List<NutrientResponse> nutrients,
         List<FoodResponse> foods
 ) {
-    public record NutrientResponse(
-            NutrientCode nutrientCode,
-            NutrientSelection.Priority priority,
-            NutrientSelection.Direction direction
-    ){}
-
     public record FoodResponse(
             Long foodId,
             String foodName,
