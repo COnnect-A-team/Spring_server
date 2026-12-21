@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -784,6 +785,59 @@ class ComparisonListApiIntegrationTest {
         assertEquals("아침protein", comparisonLists.findById(target.getId()).orElseThrow().getListName());
     }
 
+    @Test
+    void allowsOnlyOneConcurrentCreateOrRenameWithTheSameNormalizedName() throws Exception {
+        ComparisonList existing = saveOwnerList("기존 목록");
+        String createBody = NAMED_REQUEST.replace("아침 비교", "아침 Protein");
+        String renameBody = """
+                {"listName":"아침protein"}
+                """;
+        CyclicBarrier start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var createResult = executor.submit(() ->
+                    runConcurrentNameRequest(start, () -> create(createBody), 201));
+            var renameResult = executor.submit(() ->
+                    runConcurrentNameRequest(start, () -> patchListAsOwner(existing.getId(), renameBody), 200));
+
+            int createStatus = createResult.get(20, TimeUnit.SECONDS);
+            int renameStatus = renameResult.get(20, TimeUnit.SECONDS);
+            assertThat(List.of(createStatus, renameStatus)).containsOnlyOnce(409);
+            assertThat(comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()))
+                    .extracting(ComparisonList::getListName)
+                    .containsExactlyInAnyOrderElementsOf(createStatus == 201
+                            ? List.of("아침 Protein", "기존 목록")
+                            : List.of("아침protein"));
+        }
+    }
+
+    @Test
+    void allowsOnlyOneConcurrentRenameWithTheSameNormalizedName() throws Exception {
+        ComparisonList first = saveOwnerList("첫 번째 목록");
+        ComparisonList second = saveOwnerList("두 번째 목록");
+        CyclicBarrier start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstResult = executor.submit(() -> runConcurrentNameRequest(start,
+                    () -> patchListAsOwner(first.getId(), """
+                            {"listName":"아침 Protein"}
+                            """), 200));
+            var secondResult = executor.submit(() -> runConcurrentNameRequest(start,
+                    () -> patchListAsOwner(second.getId(), """
+                            {"listName":"아침protein"}
+                            """), 200));
+
+            int firstStatus = firstResult.get(20, TimeUnit.SECONDS);
+            int secondStatus = secondResult.get(20, TimeUnit.SECONDS);
+            assertThat(List.of(firstStatus, secondStatus)).containsExactlyInAnyOrder(200, 409);
+            assertThat(comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()))
+                    .extracting(ComparisonList::getListName)
+                    .containsExactlyInAnyOrderElementsOf(firstStatus == 200
+                            ? List.of("아침 Protein", "두 번째 목록")
+                            : List.of("첫 번째 목록", "아침protein"));
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("invalidPatchRequests")
     void rejectsInvalidPatchRequestsWithoutSavingTheNewName(String changes, String field) throws Exception {
@@ -896,6 +950,21 @@ class ComparisonListApiIntegrationTest {
             result.andExpect(jsonPath("$.code").value("COMPARISON_LIST_LIMIT_EXCEEDED"));
         }
         return status;
+    }
+
+    private int runConcurrentNameRequest(
+            CyclicBarrier start, Callable<ResultActions> request, int expectedSuccessStatus
+    ) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        ResultActions result = request.call();
+        int actualStatus = result.andReturn().getResponse().getStatus();
+        if (actualStatus == 409) {
+            result.andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                    .andExpect(jsonPath("$.details.fieldErrors[0].field").value("listName"));
+        } else {
+            result.andExpect(status().is(expectedSuccessStatus));
+        }
+        return actualStatus;
     }
 
     private void expectCreatedList(ResultActions response, String name, BigDecimal basis, Unit unit) throws Exception {
