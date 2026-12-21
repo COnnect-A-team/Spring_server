@@ -1,17 +1,14 @@
 package com.c0nnect.nutripick.domain.food.entity;
 
-import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.global.entity.TimeStampEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.util.Locale;
 
 @Entity
 @Getter
@@ -73,17 +70,6 @@ public class FoodNutrition extends TimeStampEntity {
     @Column(name = "missing_status", nullable = false, length = 20)
     private MissingStatus missingStatus = MissingStatus.NONE;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "normalization_status", nullable = false, length = 20)
-    private NormalizationStatus normalizationStatus = NormalizationStatus.UNAVAILABLE;
-
-    @Column(name = "normalized_basis_value", precision = 10, scale = 3)
-    private BigDecimal normalizedBasisValue;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "normalized_basis_unit", length = 20)
-    private Unit normalizedBasisUnit;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
@@ -92,8 +78,7 @@ public class FoodNutrition extends TimeStampEntity {
             Food food, BigDecimal basisValue, String basisUnit, String servingText, BigDecimal energy, BigDecimal carbohydrate,
             BigDecimal protein, BigDecimal fat, BigDecimal sugar, BigDecimal sodium, BigDecimal saturatedFat,
             BigDecimal transFat, BigDecimal cholesterol, BigDecimal calcium, BigDecimal dietaryFiber,
-            MissingStatus missingStatus, NormalizationStatus normalizationStatus, BigDecimal normalizedBasisValue,
-            Unit normalizedBasisUnit
+            MissingStatus missingStatus
     ) {
         this.food = food;
         this.basisValue = basisValue;
@@ -111,30 +96,13 @@ public class FoodNutrition extends TimeStampEntity {
         this.calcium = calcium;
         this.dietaryFiber = dietaryFiber;
         this.missingStatus = missingStatus;
-        this.normalizationStatus = normalizationStatus;
-        this.normalizedBasisValue = normalizedBasisValue;
-        this.normalizedBasisUnit = normalizedBasisUnit;
     }
 
     public static FoodNutrition createLocal(
             Food food, BigDecimal basisValue, String basisUnit, String servingText, BigDecimal energy, BigDecimal carbohydrate,
             BigDecimal protein, BigDecimal fat, BigDecimal sugar, BigDecimal sodium, BigDecimal saturatedFat,
-            BigDecimal transFat, BigDecimal cholesterol, BigDecimal calcium, BigDecimal dietaryFiber,
-            BigDecimal normalizedBasisValue,
-            Unit normalizedBasisUnit
+            BigDecimal transFat, BigDecimal cholesterol, BigDecimal calcium, BigDecimal dietaryFiber
     ){
-        String unitForCheck = basisUnit == null ? "" : basisUnit.strip().toLowerCase(Locale.ROOT); //항상 일관된(언어에 상관 없이) 기준으로 소문자 변환
-
-        boolean mismatch =
-                ("g".equals(unitForCheck) && normalizedBasisUnit == Unit.mL)
-                ||
-                ("ml".equals(unitForCheck) && normalizedBasisUnit == Unit.g);
-
-        if (unitForCheck.isEmpty() || mismatch) {
-            normalizedBasisValue = null;
-            normalizedBasisUnit = null;
-        }
-
         MissingStatus missingStatus = determineMissingStatus(
                 energy,
                 carbohydrate,
@@ -147,14 +115,6 @@ public class FoodNutrition extends TimeStampEntity {
                 cholesterol,
                 calcium,
                 dietaryFiber
-        );
-
-        NormalizationStatus normalizationStatus = determineNormalizationStatus(
-                basisValue,
-                basisUnit,
-                normalizedBasisValue,
-                normalizedBasisUnit,
-                missingStatus
         );
 
         return new FoodNutrition(
@@ -173,10 +133,7 @@ public class FoodNutrition extends TimeStampEntity {
                 cholesterol,
                 calcium,
                 dietaryFiber,
-                missingStatus,
-                normalizationStatus,
-                normalizedBasisValue,
-                normalizedBasisUnit
+                missingStatus
         );
     }
 
@@ -196,29 +153,5 @@ public class FoodNutrition extends TimeStampEntity {
         } else{
             return MissingStatus.PARTIAL;
         }
-    }
-
-    private static NormalizationStatus determineNormalizationStatus(
-            BigDecimal basisValue, String basisUnit, BigDecimal normalizedBasisValue, Unit normalizedBasisUnit, MissingStatus missingStatus
-    ) {
-        if (basisValue == null || basisValue.signum() <= 0) {
-            return NormalizationStatus.UNAVAILABLE;
-        }
-        if(basisUnit == null || basisUnit.isBlank()){
-            return NormalizationStatus.UNAVAILABLE;
-        }
-        if(normalizedBasisValue == null || normalizedBasisValue.signum() <= 0){
-            return NormalizationStatus.UNAVAILABLE;
-        }
-        if(normalizedBasisUnit == null){
-            return NormalizationStatus.UNAVAILABLE;
-        }
-        if(missingStatus == MissingStatus.ALL){
-            return NormalizationStatus.UNAVAILABLE;
-        }
-        if(missingStatus == MissingStatus.PARTIAL){
-            return NormalizationStatus.PARTIAL;
-        }
-        return NormalizationStatus.AVAILABLE;
     }
 }
