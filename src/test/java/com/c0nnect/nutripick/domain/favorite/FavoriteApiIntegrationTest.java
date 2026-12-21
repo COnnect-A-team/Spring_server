@@ -37,7 +37,7 @@ class FavoriteApiIntegrationTest {
         mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
 
         mvc.perform(post(PATH + "/" + first.getId()).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.userId").value(owner.getId()))
                 .andExpect(jsonPath("$.foodId").value(first.getId()))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty());
@@ -46,7 +46,7 @@ class FavoriteApiIntegrationTest {
                 .andExpect(status().isConflict());
 
         mvc.perform(post(PATH + "/" + second.getId()).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         mvc.perform(get(PATH).param("page", "0").param("size", "1")
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
