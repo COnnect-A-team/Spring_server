@@ -78,7 +78,7 @@ export NUTRIPICK_MAIL_FROM=no-reply@nutripick.test
 2. 브라우저에서 [Swagger UI](http://localhost:8080/swagger-ui.html)를 엽니다. [OpenAPI JSON](http://localhost:8080/v3/api-docs)에서도 명세를 확인할 수 있습니다.
 3. `POST /api/v1/auth/login`에서 **Try it out**을 누릅니다. 이메일 인증을 마친 계정의 `email`과 `password`를 입력하고 **Execute**를 누른 뒤 응답의 `accessToken` 값을 복사합니다. 계정이 없으면 [Mailpit으로 로컬 회원가입 테스트](#mailpit으로-로컬-회원가입-테스트) 순서대로 가입합니다.
 4. 화면 위쪽의 **Authorize**를 눌러 `bearerAuth` 입력란에 `accessToken` 값만 붙여 넣고 **Authorize**를 누릅니다. Swagger UI가 보호 API 요청에 `Authorization: Bearer <token>` 헤더를 추가합니다.
-5. `POST /api/v1/comparison-lists`에서 **Try it out**을 누르고 아래 JSON을 입력한 뒤 **Execute**를 누릅니다. `200 OK`와 응답의 `listId`를 확인합니다.
+5. `POST /api/v1/comparison-lists`에서 **Try it out**을 누르고 아래 JSON을 입력한 뒤 **Execute**를 누릅니다. `201 Created`와 응답의 `listId`를 확인합니다.
 
 ```json
 {
