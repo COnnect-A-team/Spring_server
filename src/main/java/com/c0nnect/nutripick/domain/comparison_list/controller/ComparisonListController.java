@@ -9,10 +9,12 @@ import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateCompariso
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.SetComparisonListResponse;
 import com.c0nnect.nutripick.domain.comparison_list.service.*;
 import com.c0nnect.nutripick.global.security.CurrentUserId;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,6 +33,8 @@ public class ComparisonListController {
     private final SetComparisonListService setComparisonListService;
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @ApiResponse(responseCode = "201", description = "비교 목록 생성")
     public CreateComparisonListResponse CreateComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @Valid @RequestBody CreateComparisonListRequest request){
@@ -38,6 +42,7 @@ public class ComparisonListController {
     }
 
     @GetMapping
+    @ApiResponse(responseCode = "200", description = "비교 목록 전체 조회")
     public List<ComparisonListResponse> ComparisonLists(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @RequestParam(name = "order", required = false) String order){
@@ -45,6 +50,7 @@ public class ComparisonListController {
     }
 
     @GetMapping("/{listId}")
+    @ApiResponse(responseCode = "200", description = "비교 목록 상세 조회")
     public ComparisonDetailResponse ComparisonListDetail(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId){
@@ -52,6 +58,7 @@ public class ComparisonListController {
     }
 
     @PatchMapping("/{listId}")
+    @ApiResponse(responseCode = "200", description = "비교 목록 수정")
     public SetComparisonListResponse setComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId,
@@ -60,6 +67,8 @@ public class ComparisonListController {
     }
 
     @DeleteMapping("/{listId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "204", description = "비교 목록 삭제")
     public void DeleteComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId){
@@ -67,6 +76,8 @@ public class ComparisonListController {
     }
 
     @PostMapping("/{listId}/foods")
+    @ResponseStatus(HttpStatus.CREATED)
+    @ApiResponse(responseCode = "201", description = "비교 목록에 식품 추가")
     public void AddFoodComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId,
@@ -75,6 +86,8 @@ public class ComparisonListController {
     }
 
     @DeleteMapping("/{listId}/foods/{foodId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "204", description = "비교 목록에서 식품 삭제")
     public void DeleteComparisonListItem(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId,

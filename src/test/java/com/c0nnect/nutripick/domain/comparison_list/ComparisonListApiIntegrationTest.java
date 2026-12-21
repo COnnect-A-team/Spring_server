@@ -123,7 +123,7 @@ class ComparisonListApiIntegrationTest {
                 User.createLocal(UUID.randomUUID() + "@example.test", "test-hash", "다른 사용자"));
         comparisonLists.saveAndFlush(ComparisonList.createLocal(otherUser, "다른 사용자의 목록", null, Unit.g));
 
-        create(NAMED_REQUEST).andExpect(status().isOk());
+        create(NAMED_REQUEST).andExpect(status().isCreated());
         create(NAMED_REQUEST.replace("아침 비교", "열한 번째 목록"))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.code").value("COMPARISON_LIST_LIMIT_EXCEEDED"));
@@ -141,7 +141,7 @@ class ComparisonListApiIntegrationTest {
             var second = executor.submit(() -> concurrentCreate(start, "저녁 비교"));
 
             assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(200, 422);
+                    .containsExactlyInAnyOrder(201, 422);
         }
 
         assertEquals(10, comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).size());
@@ -365,9 +365,9 @@ class ComparisonListApiIntegrationTest {
         Food food = saveFood("두부");
 
         addFood(first.getId(), food.getId())
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(content().string(""));
-        addFood(second.getId(), food.getId()).andExpect(status().isOk());
+        addFood(second.getId(), food.getId()).andExpect(status().isCreated());
         addFood(first.getId(), food.getId())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_COMPARISON_FOOD"));
@@ -390,7 +390,7 @@ class ComparisonListApiIntegrationTest {
                 OffsetDateTime.parse("2020-01-02T00:00:00Z"), other.getId());
         Food food = saveFood("두부");
 
-        addFood(modified.getId(), food.getId()).andExpect(status().isOk());
+        addFood(modified.getId(), food.getId()).andExpect(status().isCreated());
 
         OffsetDateTime savedTime = jdbcTemplate.queryForObject(
                 "SELECT updated_at FROM comparison_lists WHERE id = ?",
@@ -422,7 +422,7 @@ class ComparisonListApiIntegrationTest {
                 ComparisonListItem.createLocal(list, third, (short) 3)
         ));
 
-        addFood(list.getId(), added.getId()).andExpect(status().isOk());
+        addFood(list.getId(), added.getId()).andExpect(status().isCreated());
 
         readAsOwner(get(PATH + "/{listId}", list.getId()))
                 .andExpect(status().isOk())
@@ -481,7 +481,7 @@ class ComparisonListApiIntegrationTest {
         ComparisonList list = saveOwnerList("한도 확인 목록");
         saveNineFoods(list);
 
-        addFood(list.getId(), saveFood("열 번째 식품").getId()).andExpect(status().isOk());
+        addFood(list.getId(), saveFood("열 번째 식품").getId()).andExpect(status().isCreated());
         addFood(list.getId(), saveFood("열한 번째 식품").getId())
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.code").value("FOOD_LIMIT_EXCEEDED"));
@@ -501,7 +501,7 @@ class ComparisonListApiIntegrationTest {
             var firstResult = executor.submit(() -> addFoodConcurrently(start, list.getId(), first.getId()));
             var secondResult = executor.submit(() -> addFoodConcurrently(start, list.getId(), second.getId()));
             assertThat(List.of(firstResult.get(20, TimeUnit.SECONDS), secondResult.get(20, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(200, 422);
+                    .containsExactlyInAnyOrder(201, 422);
         }
 
         assertEquals(10, comparisonItems.countByComparisonList_Id(list.getId()));
@@ -524,7 +524,7 @@ class ComparisonListApiIntegrationTest {
         jdbcTemplate.update("UPDATE comparison_lists SET updated_at = ? WHERE id = ?", oldTime, target.getId());
 
         removeFoodAsOwner(target.getId(), removed.getId())
-                .andExpect(status().isOk())
+                .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
         readAsOwner(get(PATH + "/{listId}", target.getId()))
@@ -588,7 +588,7 @@ class ComparisonListApiIntegrationTest {
                 target, NutrientCode.PROTEIN, Priority.HIGH, Direction.HIGHER, (short) 1));
 
         deleteAsOwner(target.getId())
-                .andExpect(status().isOk())
+                .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
         assertThat(comparisonLists.findById(target.getId())).isEmpty();
@@ -899,7 +899,7 @@ class ComparisonListApiIntegrationTest {
     }
 
     private void expectCreatedList(ResultActions response, String name, BigDecimal basis, Unit unit) throws Exception {
-        response.andExpect(status().isOk());
+        response.andExpect(status().isCreated());
 
         ComparisonList saved = comparisonLists.findAllByUser_IdOrderByUpdatedAtDesc(owner.getId()).stream()
                 .filter(list -> list.getListName().equals(name))
