@@ -104,8 +104,4 @@ public class ComparisonList extends TimeStampEntity {
         return normalized;
     }
 
-    public void touch(){
-        this.updatedAt = OffsetDateTime.now();
-    }
-
 }
