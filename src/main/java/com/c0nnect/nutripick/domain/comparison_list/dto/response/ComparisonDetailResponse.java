@@ -1,8 +1,5 @@
 package com.c0nnect.nutripick.domain.comparison_list.dto.response;
 
-import com.c0nnect.nutripick.domain.food.model.NutrientCode;
-import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
-
 import java.math.BigDecimal;
 import java.util.List;
 
