@@ -913,6 +913,53 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(jsonPath("$.items[0].nutrients.transFat").value(0));
     }
 
+    @ParameterizedTest
+    @MethodSource("comparisonRoundingBoundaries")
+    void roundsNormalizedNutrientsAtTheFourthDecimal(String requestedValue, double expectedProtein) throws Exception {
+        ComparisonList list = saveOwnerList("환산 반올림 검증");
+        Food food = saveFood("반올림 대상 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        saveNutrition(food, new BigDecimal("64"), "g", BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":%s,"unit":"g"}}
+                """.formatted(requestedValue)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(expectedProtein));
+    }
+
+    static Stream<Arguments> comparisonRoundingBoundaries() {
+        return Stream.of(
+                Arguments.of("1.003", 0.125),
+                Arguments.of("1.004", 0.126),
+                Arguments.of("1.005", 0.126)
+        );
+    }
+
+    @Test
+    void marksFoodAsUnavailableWhenAllStoredNutrientsAreNull() throws Exception {
+        ComparisonList list = saveOwnerList("모든 영양성분이 누락된 목록");
+        Food food = saveFood("성분값이 모두 누락된 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        foodNutrition.saveAndFlush(FoodNutrition.createLocal(
+                food, BigDecimal.TEN, "g", null,
+                null, null, null, null, null, null, null, null, null, null, null
+        ));
+
+        ResultActions response = readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":100,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].foodId").value(food.getId()))
+                .andExpect(jsonPath("$.items[0].missingStatus").value("ALL"))
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("UNAVAILABLE"));
+        for (String nutrient : List.of("energy", "carbohydrate", "protein", "fat", "sugar", "sodium",
+                "saturatedFat", "transFat", "cholesterol", "calcium", "dietaryFiber")) {
+            response.andExpect(jsonPath("$.items[0].nutrients.%s", nutrient).value(nullValue()));
+        }
+    }
+
     @Test
     void keepsFoodOrderAndDistinguishesMissingNutrientsFromMissingNutrition() throws Exception {
         ComparisonList list = saveOwnerList("일부 영양정보가 없는 목록");
