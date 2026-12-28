@@ -1,5 +1,6 @@
 package com.c0nnect.nutripick.domain.comparison_list.entity;
 
+import com.c0nnect.nutripick.domain.comparison_list.model.ComparisonBasisValue;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.global.entity.TimeStampEntity;
@@ -14,7 +15,6 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -62,7 +62,7 @@ public class ComparisonList extends TimeStampEntity {
     ){
         if(listName == null || listName.isBlank()){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
-        basisValue = validateBasisValue(basisValue == null ? BigDecimal.valueOf(100) : basisValue);
+        basisValue = ComparisonBasisValue.normalize(basisValue == null ? BigDecimal.valueOf(100) : basisValue);
 
         if(basisUnit == null){throw new CustomException(ErrorCode.INVALID_REQUEST);}
 
@@ -76,7 +76,7 @@ public class ComparisonList extends TimeStampEntity {
 
     public void setComparisonList(String listName, BigDecimal basisValue, Unit basisUnit){
         if (basisValue != null) {
-            basisValue = validateBasisValue(basisValue);
+            basisValue = ComparisonBasisValue.normalize(basisValue);
         }
         if(listName != null && !listName.isBlank()){
             this.listName = listName;
@@ -87,21 +87,6 @@ public class ComparisonList extends TimeStampEntity {
         if(basisUnit != null){
             this.basisUnit = basisUnit;
         }
-    }
-
-    private static BigDecimal validateBasisValue(BigDecimal value) {
-        BigDecimal normalized = value.setScale(3, RoundingMode.DOWN);
-        if (normalized.precision() > 10) {
-            throw CustomException.forField(
-                    ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 9,999,999.999 이하여야 합니다."
-            );
-        }
-        if (normalized.signum() <= 0) {
-            throw CustomException.forField(
-                    ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 0보다 커야 합니다."
-            );
-        }
-        return normalized;
     }
 
 }

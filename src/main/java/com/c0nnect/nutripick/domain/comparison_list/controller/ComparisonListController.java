@@ -1,12 +1,10 @@
 package com.c0nnect.nutripick.domain.comparison_list.controller;
 
 import com.c0nnect.nutripick.domain.comparison_list.dto.request.AddFoodComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.CompareComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.request.CreateComparisonListRequest;
 import com.c0nnect.nutripick.domain.comparison_list.dto.request.SetComparisonListRequest;
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonDetailResponse;
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.ComparisonListResponse;
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.CreateComparisonListResponse;
-import com.c0nnect.nutripick.domain.comparison_list.dto.response.SetComparisonListResponse;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.*;
 import com.c0nnect.nutripick.domain.comparison_list.service.*;
 import com.c0nnect.nutripick.global.security.CurrentUserId;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -31,6 +29,7 @@ public class ComparisonListController {
     private final AddFoodComparisonListService addFoodComparisonListService;
     private final DeleteComparisonListItemService deleteComparisonListItemService;
     private final SetComparisonListService setComparisonListService;
+    private final CompareComparisonListService compareComparisonListService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -93,5 +92,14 @@ public class ComparisonListController {
             @PathVariable(name = "listId") Long listId,
             @PathVariable(name = "foodId") Long foodId){
         deleteComparisonListItemService.deleteComparisonListItem(userId, listId, foodId);
+    }
+
+    @PostMapping("/{listId}/compare")
+    @ApiResponse(responseCode = "200", description = "비교 목록 영양성분 환산 완료")
+    public CompareComparisonListResponse compareComparisonList(
+            @CurrentUserId @Parameter(hidden = true) Long userId,
+            @PathVariable(name = "listId") Long listId,
+            @RequestBody CompareComparisonListRequest request){
+        return compareComparisonListService.compareComparisonList(userId, listId, request);
     }
 }

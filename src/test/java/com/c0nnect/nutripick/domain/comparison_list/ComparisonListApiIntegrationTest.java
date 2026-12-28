@@ -8,8 +8,10 @@ import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListIte
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
+import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
 import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.model.Unit;
+import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;
 import com.c0nnect.nutripick.domain.user.entity.User;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection.Direction;
@@ -99,6 +101,7 @@ class ComparisonListApiIntegrationTest {
     @Autowired ComparisonListItemRepository comparisonItems;
     @Autowired ComparisonListNutrientRepository comparisonNutrients;
     @Autowired FoodRepository foods;
+    @Autowired FoodNutritionRepository foodNutrition;
     @Autowired JdbcTemplate jdbcTemplate;
 
     private User owner;
@@ -885,6 +888,200 @@ class ComparisonListApiIntegrationTest {
         patchListAsOwner(Long.MAX_VALUE, "{}")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void comparesOneFoodUsingTheRequestedBasis() throws Exception {
+        ComparisonList list = saveOwnerList("우유 비교");
+        Food milk = saveFood("우유");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, milk, (short) 1));
+        saveNutrition(milk, new BigDecimal("200"), " ML ", BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":100,"unit":"mL"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.listId").value(list.getId()))
+                .andExpect(jsonPath("$.basis.value").value(100))
+                .andExpect(jsonPath("$.basis.unit").value("mL"))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].foodId").value(milk.getId()))
+                .andExpect(jsonPath("$.items[0].foodName").value("우유"))
+                .andExpect(jsonPath("$.items[0].missingStatus").value("NONE"))
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(4))
+                .andExpect(jsonPath("$.items[0].nutrients.transFat").value(0));
+    }
+
+    @Test
+    void usesTheTruncatedBasisForBothTheResponseAndTheCalculation() throws Exception {
+        ComparisonList list = saveOwnerList("비교 기준량 버림 검증");
+        Food food = saveFood("기준량 버림 대상 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        saveNutrition(food, new BigDecimal("8"), "g", BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":1.2349,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.basis.value").value(1.234))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(1.234));
+    }
+
+    @ParameterizedTest
+    @MethodSource("comparisonRoundingBoundaries")
+    void roundsNormalizedNutrientsAtTheFourthDecimal(String requestedValue, double expectedProtein) throws Exception {
+        ComparisonList list = saveOwnerList("환산 반올림 검증");
+        Food food = saveFood("반올림 대상 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        saveNutrition(food, new BigDecimal("64"), "g", BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":%s,"unit":"g"}}
+                """.formatted(requestedValue)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(expectedProtein));
+    }
+
+    static Stream<Arguments> comparisonRoundingBoundaries() {
+        return Stream.of(
+                Arguments.of("1.003", 0.125),
+                Arguments.of("1.004", 0.126),
+                Arguments.of("1.005", 0.126)
+        );
+    }
+
+    @Test
+    void marksFoodAsUnavailableWhenAllStoredNutrientsAreNull() throws Exception {
+        ComparisonList list = saveOwnerList("모든 영양성분이 누락된 목록");
+        Food food = saveFood("성분값이 모두 누락된 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        foodNutrition.saveAndFlush(FoodNutrition.createLocal(
+                food, BigDecimal.TEN, "g", null,
+                null, null, null, null, null, null, null, null, null, null, null
+        ));
+
+        ResultActions response = readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":100,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].foodId").value(food.getId()))
+                .andExpect(jsonPath("$.items[0].missingStatus").value("ALL"))
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("UNAVAILABLE"));
+        for (String nutrient : List.of("energy", "carbohydrate", "protein", "fat", "sugar", "sodium",
+                "saturatedFat", "transFat", "cholesterol", "calcium", "dietaryFiber")) {
+            response.andExpect(jsonPath("$.items[0].nutrients.%s", nutrient).value(nullValue()));
+        }
+    }
+
+    @Test
+    void keepsFoodOrderAndDistinguishesMissingNutrientsFromMissingNutrition() throws Exception {
+        ComparisonList list = saveOwnerList("일부 영양정보가 없는 목록");
+        Food missing = saveFood("영양정보 없음");
+        Food partial = saveFood("칼슘 값 없음");
+        comparisonItems.saveAllAndFlush(List.of(
+                ComparisonListItem.createLocal(list, missing, (short) 2),
+                ComparisonListItem.createLocal(list, partial, (short) 1)
+        ));
+        saveNutrition(partial, new BigDecimal("200"), "g", null);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":100,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].foodId").value(partial.getId()))
+                .andExpect(jsonPath("$.items[0].missingStatus").value("PARTIAL"))
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("PARTIAL"))
+                .andExpect(jsonPath("$.items[0].nutrients.calcium").value(nullValue()))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(4))
+                .andExpect(jsonPath("$.items[1].foodId").value(missing.getId()))
+                .andExpect(jsonPath("$.items[1].missingStatus").value("ALL"))
+                .andExpect(jsonPath("$.items[1].normalizationStatus").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.items[1].nutrients.protein").value(nullValue()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unusableOriginalComparisonBases")
+    void marksFoodAsUnavailableWhenItsOriginalBasisCannotBeUsed(BigDecimal originalValue, String originalUnit)
+            throws Exception {
+        ComparisonList list = saveOwnerList("환산할 수 없는 목록");
+        Food food = saveFood("원본 기준량을 사용할 수 없는 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        saveNutrition(food, originalValue, originalUnit, BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":100,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].missingStatus").value("NONE"))
+                .andExpect(jsonPath("$.items[0].normalizationStatus").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(nullValue()))
+                .andExpect(jsonPath("$.items[0].nutrients.transFat").value(nullValue()));
+    }
+
+    static Stream<Arguments> unusableOriginalComparisonBases() {
+        return Stream.of(
+                Arguments.of(null, "g"),
+                Arguments.of(BigDecimal.ZERO, "g"),
+                Arguments.of(new BigDecimal("0.0004"), "g"),
+                Arguments.of(BigDecimal.TEN, "mL"),
+                Arguments.of(BigDecimal.TEN, "개")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidComparisonRequests")
+    void rejectsAnInvalidRequestedComparisonBasis(String body, String field) throws Exception {
+        ComparisonList list = saveOwnerList("잘못된 기준량 검증");
+
+        readAsOwner(compareRequest(list.getId(), body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value(field));
+    }
+
+    static Stream<Arguments> invalidComparisonRequests() {
+        return Stream.of(
+                Arguments.of("{}", "basis"),
+                Arguments.of("{\"basis\":{\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":0,\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":0.0004,\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":10000000,\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":100}}", "basis.unit"),
+                Arguments.of("{\"basis\":{\"value\":100,\"unit\":\"kg\"}}", "basis.unit")
+        );
+    }
+
+    @Test
+    void enforcesAuthenticationOwnershipAndAtLeastOneFoodBeforeComparing() throws Exception {
+        ComparisonList empty = saveOwnerList("빈 비교 목록");
+        ComparisonList other = comparisonLists.saveAndFlush(
+                ComparisonList.createLocal(saveOtherUser(), "다른 사용자 목록", null, Unit.g));
+        String body = """
+                {"basis":{"value":100,"unit":"g"}}
+                """;
+
+        mvc.perform(compareRequest(empty.getId(), body)).andExpect(status().isUnauthorized());
+        readAsOwner(compareRequest(other.getId(), body)).andExpect(status().isForbidden());
+        readAsOwner(compareRequest(Long.MAX_VALUE, body)).andExpect(status().isNotFound());
+        readAsOwner(compareRequest(empty.getId(), body))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("UNPROCESSABLE_ENTITY"));
+    }
+
+    private static MockHttpServletRequestBuilder compareRequest(long listId, String body) {
+        return post(PATH + "/{listId}/compare", listId).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private void saveNutrition(Food food, BigDecimal value, String unit, BigDecimal calcium) {
+        foodNutrition.saveAndFlush(FoodNutrition.createLocal(
+                food, value, unit, null,
+                BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("8"), BigDecimal.ONE,
+                BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO,
+                BigDecimal.ONE, calcium, BigDecimal.ONE
+        ));
     }
 
     private ResultActions patchListAsOwner(long listId, String body) throws Exception {
