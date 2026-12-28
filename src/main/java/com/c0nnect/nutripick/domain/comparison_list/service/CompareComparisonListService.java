@@ -9,6 +9,7 @@ import com.c0nnect.nutripick.domain.comparison_list.dto.response.CompareComparis
 import com.c0nnect.nutripick.domain.comparison_list.dto.response.CompareComparisonListResponse.NutrientValuesResponse;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
+import com.c0nnect.nutripick.domain.comparison_list.model.ComparisonBasisValue;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
@@ -50,8 +51,7 @@ public class CompareComparisonListService {
         if (request == null || request.basis() == null) {
             throw CustomException.forField(ErrorCode.INVALID_REQUEST, "basis", "비교 기준이 필요합니다.");
         }
-        BasisRequest basis = request.basis();
-        validateBasis(basis);
+        BasisRequest basis = normalizeBasis(request.basis());
 
         List<ComparisonListItem> items = comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
         if (items.isEmpty()) {
@@ -66,13 +66,12 @@ public class CompareComparisonListService {
         return new CompareComparisonListResponse(listId, new BasisResponse(basis.value(), basis.unit()), responses);
     }
 
-    private void validateBasis(BasisRequest basis) {
-        if (basis.value() == null || basis.value().signum() <= 0) {
-            throw CustomException.forField(ErrorCode.INVALID_REQUEST, "basis.value", "비교 기준량은 양수여야 합니다.");
-        }
+    private BasisRequest normalizeBasis(BasisRequest basis) {
+        BigDecimal value = ComparisonBasisValue.normalize(basis.value());
         if (basis.unit() == null) {
             throw CustomException.forField(ErrorCode.INVALID_REQUEST, "basis.unit", "비교 기준 단위는 g 또는 mL여야 합니다.");
         }
+        return new BasisRequest(value, basis.unit());
     }
 
     private ItemResponse toItemResponse(ComparisonListItem item, BasisRequest requestedBasis) {

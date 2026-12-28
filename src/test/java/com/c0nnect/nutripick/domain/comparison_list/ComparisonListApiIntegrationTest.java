@@ -913,6 +913,21 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(jsonPath("$.items[0].nutrients.transFat").value(0));
     }
 
+    @Test
+    void usesTheTruncatedBasisForBothTheResponseAndTheCalculation() throws Exception {
+        ComparisonList list = saveOwnerList("비교 기준량 버림 검증");
+        Food food = saveFood("기준량 버림 대상 식품");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) 1));
+        saveNutrition(food, new BigDecimal("8"), "g", BigDecimal.TEN);
+
+        readAsOwner(compareRequest(list.getId(), """
+                {"basis":{"value":1.2349,"unit":"g"}}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.basis.value").value(1.234))
+                .andExpect(jsonPath("$.items[0].nutrients.protein").value(1.234));
+    }
+
     @ParameterizedTest
     @MethodSource("comparisonRoundingBoundaries")
     void roundsNormalizedNutrientsAtTheFourthDecimal(String requestedValue, double expectedProtein) throws Exception {
@@ -1032,6 +1047,8 @@ class ComparisonListApiIntegrationTest {
                 Arguments.of("{}", "basis"),
                 Arguments.of("{\"basis\":{\"unit\":\"g\"}}", "basis.value"),
                 Arguments.of("{\"basis\":{\"value\":0,\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":0.0004,\"unit\":\"g\"}}", "basis.value"),
+                Arguments.of("{\"basis\":{\"value\":10000000,\"unit\":\"g\"}}", "basis.value"),
                 Arguments.of("{\"basis\":{\"value\":100}}", "basis.unit"),
                 Arguments.of("{\"basis\":{\"value\":100,\"unit\":\"kg\"}}", "basis.unit")
         );
