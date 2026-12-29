@@ -10,18 +10,33 @@ public record FoodDetailResponse(
         String manufacturerName,
         String foodCategory,
         String imageUrl,
-        BasisResponse basis,
-        String servingText,
-        NutrientValuesResponse nutrients,
-        MissingStatus missingStatus,
+        NutritionResponse nutrition,
         boolean isFavorite
 ) {
     public record BasisResponse(
             BigDecimal value,
-            String unit
+            String unit,
+            String text
     ) {}
 
-    public record NutrientValuesResponse(
+    public record NutritionResponse(
+            BasisResponse basis,
+            BigDecimal energy,
+            BigDecimal carbohydrate,
+            BigDecimal protein,
+            BigDecimal fat,
+            BigDecimal sugar,
+            BigDecimal sodium,
+            BigDecimal saturatedFat,
+            BigDecimal transFat,
+            BigDecimal cholesterol,
+            BigDecimal calcium,
+            BigDecimal dietaryFiber,
+            DailyValuePctResponse dailyValuePct,
+            MissingStatus missingStatus
+    ) {}
+
+    public record DailyValuePctResponse(
             BigDecimal energy,
             BigDecimal carbohydrate,
             BigDecimal protein,

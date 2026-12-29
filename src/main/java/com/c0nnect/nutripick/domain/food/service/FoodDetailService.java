@@ -4,10 +4,12 @@ import com.c0nnect.nutripick.domain.favorite.entity.FavoriteId;
 import com.c0nnect.nutripick.domain.favorite.repository.FavoriteRepository;
 import com.c0nnect.nutripick.domain.food.dto.response.FoodDetailResponse;
 import com.c0nnect.nutripick.domain.food.dto.response.FoodDetailResponse.BasisResponse;
-import com.c0nnect.nutripick.domain.food.dto.response.FoodDetailResponse.NutrientValuesResponse;
+import com.c0nnect.nutripick.domain.food.dto.response.FoodDetailResponse.DailyValuePctResponse;
+import com.c0nnect.nutripick.domain.food.dto.response.FoodDetailResponse.NutritionResponse;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
 import com.c0nnect.nutripick.domain.food.entity.MissingStatus;
+import com.c0nnect.nutripick.domain.food.model.DailyValue;
 import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
@@ -19,9 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class FoodDetailService {
-    private static final BasisResponse EMPTY_BASIS = new BasisResponse(null, null);
-    private static final NutrientValuesResponse EMPTY_NUTRIENTS = new NutrientValuesResponse(
+    private static final DailyValuePctResponse EMPTY_DAILY_VALUES = new DailyValuePctResponse(
             null, null, null, null, null, null, null, null, null, null, null
+    );
+    private static final NutritionResponse EMPTY_NUTRITION = new NutritionResponse(
+            new BasisResponse(null, null, null),
+            null, null, null, null, null, null, null, null, null, null, null,
+            EMPTY_DAILY_VALUES, MissingStatus.ALL
     );
 
     private final FoodRepository foodRepository;
@@ -43,16 +49,14 @@ public class FoodDetailService {
                 food.getManufacturerName(),
                 food.getFoodCategory(),
                 null,
-                nutrition == null ? EMPTY_BASIS : new BasisResponse(nutrition.getBasisValue(), nutrition.getBasisUnit()),
-                nutrition == null ? null : nutrition.getServingText(),
-                nutrition == null ? EMPTY_NUTRIENTS : toNutrients(nutrition),
-                nutrition == null ? MissingStatus.ALL : nutrition.getMissingStatus(),
+                nutrition == null ? EMPTY_NUTRITION : toNutrition(nutrition),
                 isFavorite
         );
     }
 
-    private NutrientValuesResponse toNutrients(FoodNutrition nutrition) {
-        return new NutrientValuesResponse(
+    private NutritionResponse toNutrition(FoodNutrition nutrition) {
+        return new NutritionResponse(
+                new BasisResponse(nutrition.getBasisValue(), nutrition.getBasisUnit(), nutrition.getServingText()),
                 nutrition.getEnergy(),
                 nutrition.getCarbohydrate(),
                 nutrition.getProtein(),
@@ -63,7 +67,30 @@ public class FoodDetailService {
                 nutrition.getTransFat(),
                 nutrition.getCholesterol(),
                 nutrition.getCalcium(),
-                nutrition.getDietaryFiber()
+                nutrition.getDietaryFiber(),
+                toDailyValuePct(nutrition),
+                nutrition.getMissingStatus()
+        );
+    }
+
+    private DailyValuePctResponse toDailyValuePct(FoodNutrition nutrition) {
+        if (nutrition.getBasisValue() == null || nutrition.getBasisValue().signum() <= 0
+                || nutrition.getBasisUnit() == null || nutrition.getBasisUnit().isBlank()) {
+            return EMPTY_DAILY_VALUES;
+        }
+
+        return new DailyValuePctResponse(
+                null,
+                DailyValue.CARBOHYDRATE.percentage(nutrition.getCarbohydrate()),
+                DailyValue.PROTEIN.percentage(nutrition.getProtein()),
+                DailyValue.FAT.percentage(nutrition.getFat()),
+                DailyValue.SUGAR.percentage(nutrition.getSugar()),
+                DailyValue.SODIUM.percentage(nutrition.getSodium()),
+                DailyValue.SATURATED_FAT.percentage(nutrition.getSaturatedFat()),
+                null,
+                DailyValue.CHOLESTEROL.percentage(nutrition.getCholesterol()),
+                DailyValue.CALCIUM.percentage(nutrition.getCalcium()),
+                DailyValue.DIETARY_FIBER.percentage(nutrition.getDietaryFiber())
         );
     }
 }
