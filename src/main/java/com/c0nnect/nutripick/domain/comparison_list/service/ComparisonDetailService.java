@@ -8,12 +8,8 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrient;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
-import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.model.NutrientCode;
-import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
-import com.c0nnect.nutripick.global.error.CustomException;
-import com.c0nnect.nutripick.global.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,24 +20,13 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ComparisonDetailService {
-    private final ComparisonListRepository comparisonListRepository;
     private final ComparisonListItemRepository comparisonListItemRepository;
     private final ComparisonListNutrientRepository comparisonListNutrientRepository;
-    private final FoodNutritionRepository foodNutritionRepository;
+    private final ComparisonAccessService comparisonAccessService;
 
     @Transactional(readOnly = true)
     public ComparisonDetailResponse comparisonDetail(long userId, long listId){
-        ComparisonList list = comparisonListRepository.findById(listId).orElseThrow(
-                () -> CustomException.forField(
-                        ErrorCode.NOT_FOUND,
-                        "listId",
-                        "해당하는 비교목록이 없습니다."
-                )
-        );
-
-        if(!list.getUser().getId().equals(userId)){
-            throw new CustomException(ErrorCode.FORBIDDEN);
-        }
+        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
 
         BasisResponse basis = new BasisResponse(list.getBasisValue(), list.getBasisUnit()); // 비교값
 

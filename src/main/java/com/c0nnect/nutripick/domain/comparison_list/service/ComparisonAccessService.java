@@ -12,9 +12,23 @@ import org.springframework.stereotype.Service;
 public class ComparisonAccessService {
     private final ComparisonListRepository comparisonListRepository;
 
-    public ComparisonList getOwnedComparisonList(Long userId, Long listId){
+    public ComparisonList getOwnedComparisonListForUpdate(Long userId, Long listId){
         ComparisonList list = comparisonListRepository.findForUpdateById(listId);
 
+        checkListAndUser(list, userId);
+
+        return list;
+    }
+
+    public ComparisonList getOwnedComparisonList(Long userId, Long listId){
+        ComparisonList list = comparisonListRepository.findById(listId).orElse(null);
+
+        checkListAndUser(list, userId);
+
+        return list;
+    }
+
+    private void checkListAndUser(ComparisonList list, Long userId){
         if(list == null){
             throw CustomException.forField(
                     ErrorCode.NOT_FOUND,
@@ -26,7 +40,5 @@ public class ComparisonAccessService {
         if(!list.getUser().getId().equals(userId)){
             throw new CustomException(ErrorCode.FORBIDDEN);
         }
-
-        return list;
     }
 }
