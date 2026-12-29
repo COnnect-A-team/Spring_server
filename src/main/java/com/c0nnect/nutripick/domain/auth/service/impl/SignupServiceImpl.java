@@ -10,10 +10,13 @@ import com.c0nnect.nutripick.global.error.CustomException;
 import com.c0nnect.nutripick.global.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -26,15 +29,31 @@ public class SignupServiceImpl implements SignupService {
 
     @Override
     public SignupResponse signup(SignupRequest request) {
-        verification.consumeSignupToken(request.email(), request.signupToken());
+        String reservation = verification.reserveSignupToken(request.email(), request.signupToken());
+        AtomicBoolean synchronizationRegistered = new AtomicBoolean();
         try {
-            return transactions.execute(status -> registerVerifiedUser(request));
+            return transactions.execute(status -> {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int completionStatus) {
+                        if (completionStatus == STATUS_COMMITTED || completionStatus == STATUS_ROLLED_BACK) {
+                            verification.finishSignupToken(request.email(), request.signupToken(), reservation,
+                                    completionStatus == STATUS_COMMITTED);
+                        }
+                    }
+                });
+                synchronizationRegistered.set(true);
+                return registerVerifiedUser(request);
+            });
         } catch (DataIntegrityViolationException exception) {
-            // Check outside the rolled-back transaction if a concurrent registration won.
             if (userRepository.existsByEmail(request.email())) {
                 throw duplicateEmail();
             }
             throw exception;
+        } finally {
+            if (!synchronizationRegistered.get()) {
+                verification.finishSignupToken(request.email(), request.signupToken(), reservation, false);
+            }
         }
     }
 

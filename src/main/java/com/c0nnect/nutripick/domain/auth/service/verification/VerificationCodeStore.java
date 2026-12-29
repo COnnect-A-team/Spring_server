@@ -70,6 +70,18 @@ class VerificationCodeStore {
             return 'ok'
             """, String.class);
 
+    private static final DefaultRedisScript<Long> RESERVE_SIGNUP_TOKEN = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= '1' then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'KEEPTTL')
+            return 1
+            """, Long.class);
+    private static final DefaultRedisScript<Long> FINISH_SIGNUP_TOKEN = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            if ARGV[2] == 'true' then return redis.call('DEL', KEYS[1]) end
+            redis.call('SET', KEYS[1], '1', 'KEEPTTL')
+            return 1
+            """, Long.class);
+
     private final StringRedisTemplate redis;
     private final SecretKey signingKey;
 
@@ -127,17 +139,21 @@ class VerificationCodeStore {
         };
     }
 
-    void consumeSignupToken(String email, String token) {
+    String reserveSignupToken(String email, String token) {
         if (token == null || !SIGNUP_TOKEN_FORMAT.matcher(token).matches()) {
             throw new CustomException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE, SIGNUP_PROOF_REQUIRED);
         }
-        try {
-            Boolean consumed = redis.delete(signupTokenKey(keyPrefix(email), token));
-            if (consumed == null) throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
-            if (!consumed) throw new CustomException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE, SIGNUP_PROOF_REQUIRED);
-        } catch (DataAccessException unavailable) {
-            throw new CustomException(ErrorCode.SERVICE_UNAVAILABLE);
+        String reservation = UUID.randomUUID().toString();
+        String key = signupTokenKey(keyPrefix(email), token);
+        if (execute(RESERVE_SIGNUP_TOKEN, List.of(key), reservation) == 0) {
+            throw new CustomException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE, SIGNUP_PROOF_REQUIRED);
         }
+        return reservation;
+    }
+
+    void finishSignupToken(String email, String token, String reservation, boolean committed) {
+        execute(FINISH_SIGNUP_TOKEN, List.of(signupTokenKey(keyPrefix(email), token)),
+                reservation, Boolean.toString(committed));
     }
 
     private <T> T execute(DefaultRedisScript<T> script, List<String> keys, String... arguments) {

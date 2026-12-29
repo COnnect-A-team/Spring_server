@@ -116,7 +116,11 @@ class EmailVerificationServiceTest {
         assertThat(response.email()).isEqualTo(ADDRESS);
         assertThat(response.emailVerified()).isTrue();
         assertThat(response.signupToken()).isEqualTo("opaque-proof");
-        service.consumeSignupToken("Member@EXAMPLE.TEST", response.signupToken());
-        verify(codes).consumeSignupToken(ADDRESS, "opaque-proof");
+        when(codes.reserveSignupToken(ADDRESS, "opaque-proof")).thenReturn("reservation-id");
+        String reservation = service.reserveSignupToken("Member@EXAMPLE.TEST", response.signupToken());
+        assertThat(reservation).isEqualTo("reservation-id");
+        verify(codes).reserveSignupToken(ADDRESS, "opaque-proof");
+        service.finishSignupToken("Member@EXAMPLE.TEST", response.signupToken(), reservation, true);
+        verify(codes).finishSignupToken(ADDRESS, "opaque-proof", reservation, true);
     }
 }

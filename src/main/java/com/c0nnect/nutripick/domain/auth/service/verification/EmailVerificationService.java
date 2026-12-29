@@ -67,7 +67,15 @@ public class EmailVerificationService {
         return new ConfirmEmailVerificationResponse(address, true, signupToken);
     }
 
-    public void consumeSignupToken(String email, String signupToken) {
-        codes.consumeSignupToken(User.normalizeEmail(email), signupToken);
+    public String reserveSignupToken(String email, String signupToken) {
+        return codes.reserveSignupToken(User.normalizeEmail(email), signupToken);
+    }
+
+    public void finishSignupToken(String email, String signupToken, String reservation, boolean committed) {
+        try {
+            codes.finishSignupToken(User.normalizeEmail(email), signupToken, reservation, committed);
+        } catch (CustomException unavailable) {
+            log.warn("회원가입 토큰 예약 상태를 정리하지 못했습니다.");
+        }
     }
 }

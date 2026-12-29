@@ -72,10 +72,47 @@ class VerificationCodeStoreRedisTest {
         expectRejectedProof(email, null);
         expectRejectedProof(email, "malformed");
         expectRejectedProof(email.toLowerCase(Locale.ROOT), proof);
-        assertThat(race(() -> {
-            store.consumeSignupToken(email, proof);
-            return true;
-        }, ErrorCode.INVALID_EMAIL_VERIFICATION_CODE)).containsExactly(true);
+        var reservations = race(() -> store.reserveSignupToken(email, proof),
+                ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
+        assertThat(reservations).hasSize(1);
+        expectRejectedProof(email, proof);
+        store.finishSignupToken(email, proof, reservations.getFirst(), true);
+        expectRejectedProof(email, proof);
+    }
+
+    @Test
+    void rollbackReleasesOnlyItsOwnReservationWithoutExtendingExpiry() {
+        var delivery = store.reserve(email);
+        store.activate(email, delivery);
+        String proof = store.exchange(email, delivery.code());
+        String key = keysMatching(prefix + "signup:*").getFirst();
+        redis.expire(key, Duration.ofSeconds(60));
+
+        String first = store.reserveSignupToken(email, proof);
+        expectRejectedProof(email, proof);
+        store.finishSignupToken(email, proof, first, false);
+        assertThat(redis.getExpire(key)).isBetween(1L, 60L);
+
+        String second = store.reserveSignupToken(email, proof);
+        store.finishSignupToken(email, proof, first, false);
+        expectRejectedProof(email, proof);
+        store.finishSignupToken(email, proof, first, true);
+        expectRejectedProof(email, proof);
+        store.finishSignupToken(email, proof, second, true);
+        assertThat(redis.hasKey(key)).isFalse();
+        expectRejectedProof(email, proof);
+    }
+
+    @Test
+    void rollbackCannotReviveAnExpiredToken() {
+        var delivery = store.reserve(email);
+        store.activate(email, delivery);
+        String proof = store.exchange(email, delivery.code());
+        String key = keysMatching(prefix + "signup:*").getFirst();
+        String reservation = store.reserveSignupToken(email, proof);
+        redis.expire(key, Duration.ZERO);
+        store.finishSignupToken(email, proof, reservation, false);
+        assertThat(redis.hasKey(key)).isFalse();
         expectRejectedProof(email, proof);
     }
 
@@ -180,7 +217,7 @@ class VerificationCodeStoreRedisTest {
     }
 
     private void expectRejectedProof(String address, String proof) {
-        assertThatThrownBy(() -> store.consumeSignupToken(address, proof)).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> store.reserveSignupToken(address, proof)).isInstanceOfSatisfying(
                 CustomException.class, failure -> {
                     assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
                     assertThat(failure.getDetails()).isEqualTo(Map.of("reason", "EMAIL_VERIFICATION_REQUIRED"));
