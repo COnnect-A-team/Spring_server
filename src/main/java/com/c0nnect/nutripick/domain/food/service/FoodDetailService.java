@@ -10,6 +10,7 @@ import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
 import com.c0nnect.nutripick.domain.food.entity.MissingStatus;
 import com.c0nnect.nutripick.domain.food.model.DailyValue;
+import com.c0nnect.nutripick.domain.food.model.FoodNormalizationStatus;
 import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
 import com.c0nnect.nutripick.domain.food.repository.FoodRepository;
 import com.c0nnect.nutripick.global.error.CustomException;
@@ -22,12 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class FoodDetailService {
     private static final DailyValuePctResponse EMPTY_DAILY_VALUES = new DailyValuePctResponse(
-            null, null, null, null, null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null, null
     );
     private static final NutritionResponse EMPTY_NUTRITION = new NutritionResponse(
             new BasisResponse(null, null, null),
             null, null, null, null, null, null, null, null, null, null, null,
-            EMPTY_DAILY_VALUES, MissingStatus.ALL
+            EMPTY_DAILY_VALUES, MissingStatus.ALL, FoodNormalizationStatus.UNAVAILABLE
     );
 
     private final FoodRepository foodRepository;
@@ -69,7 +70,8 @@ public class FoodDetailService {
                 nutrition.getCalcium(),
                 nutrition.getDietaryFiber(),
                 toDailyValuePct(nutrition),
-                nutrition.getMissingStatus()
+                nutrition.getMissingStatus(),
+                FoodNormalizationStatus.from(nutrition.getBasisValue(), nutrition.getBasisUnit(), nutrition.getMissingStatus())
         );
     }
 
@@ -80,14 +82,12 @@ public class FoodDetailService {
         }
 
         return new DailyValuePctResponse(
-                null,
                 DailyValue.CARBOHYDRATE.percentage(nutrition.getCarbohydrate()),
                 DailyValue.PROTEIN.percentage(nutrition.getProtein()),
                 DailyValue.FAT.percentage(nutrition.getFat()),
                 DailyValue.SUGAR.percentage(nutrition.getSugar()),
                 DailyValue.SODIUM.percentage(nutrition.getSodium()),
                 DailyValue.SATURATED_FAT.percentage(nutrition.getSaturatedFat()),
-                null,
                 DailyValue.CHOLESTEROL.percentage(nutrition.getCholesterol()),
                 DailyValue.CALCIUM.percentage(nutrition.getCalcium()),
                 DailyValue.DIETARY_FIBER.percentage(nutrition.getDietaryFiber())

@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,14 +70,15 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrition.cholesterol").value(2))
                 .andExpect(jsonPath("$.nutrition.calcium").value(6))
                 .andExpect(jsonPath("$.nutrition.dietaryFiber").value(7))
-                .andExpect(jsonPath("$.nutrition.dailyValuePct.energy").value(nullValue()))
+                .andExpect(jsonPath("$.nutrition.dailyValuePct").value(aMapWithSize(9)))
+                .andExpect(jsonPath("$.nutrition.dailyValuePct.energy").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.carbohydrate").value(3.40))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.protein").value(10.0))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.fat").value(7.41))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sugar").value(0.0))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(15.0))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.saturatedFat").value(6.67))
-                .andExpect(jsonPath("$.nutrition.dailyValuePct.transFat").value(nullValue()))
+                .andExpect(jsonPath("$.nutrition.dailyValuePct.transFat").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.cholesterol").value(0.67))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.calcium").value(0.86))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.dietaryFiber").value(28.0))
@@ -85,6 +87,7 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrients").doesNotExist())
                 .andExpect(jsonPath("$.missingStatus").doesNotExist())
                 .andExpect(jsonPath("$.nutrition.missingStatus").value("NONE"))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("AVAILABLE"))
                 .andExpect(jsonPath("$.isFavorite").value(true));
 
         mvc.perform(get(PATH + food.getId()).header(HttpHeaders.AUTHORIZATION, bearer(other)))
@@ -105,7 +108,8 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrition.basis.value").value(1))
                 .andExpect(jsonPath("$.nutrition.basis.unit").value("개"))
                 .andExpect(jsonPath("$.nutrition.sodium").value(2200))
-                .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(110.0));
+                .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(110.0))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("UNAVAILABLE"));
     }
 
     @Test
@@ -123,24 +127,26 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrition.protein").value(0))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.protein").value(0.0))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(nullValue()))
-                .andExpect(jsonPath("$.nutrition.missingStatus").value("PARTIAL"));
+                .andExpect(jsonPath("$.nutrition.missingStatus").value("PARTIAL"))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("AVAILABLE"));
     }
 
     @Test
     void preservesOriginalBasisWhenAllNutrientsAreMissing() throws Exception {
         User user = createUser();
         Food food = foods.saveAndFlush(Food.createLocal("성분값 없는 식품", "제조사", "식품"));
-        nutrition.saveAndFlush(FoodNutrition.createLocal(food, BigDecimal.ONE, "개", "1개",
+        nutrition.saveAndFlush(FoodNutrition.createLocal(food, BigDecimal.valueOf(100), "g", "100g당",
                 null, null, null, null, null, null, null, null, null, null, null));
 
         mvc.perform(get(PATH + food.getId()).header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nutrition.basis.value").value(1))
-                .andExpect(jsonPath("$.nutrition.basis.unit").value("개"))
-                .andExpect(jsonPath("$.nutrition.basis.text").value("1개"))
+                .andExpect(jsonPath("$.nutrition.basis.value").value(100))
+                .andExpect(jsonPath("$.nutrition.basis.unit").value("g"))
+                .andExpect(jsonPath("$.nutrition.basis.text").value("100g당"))
                 .andExpect(jsonPath("$.nutrition.energy").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(nullValue()))
-                .andExpect(jsonPath("$.nutrition.missingStatus").value("ALL"));
+                .andExpect(jsonPath("$.nutrition.missingStatus").value("ALL"))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("UNAVAILABLE"));
     }
 
     @Test
@@ -156,9 +162,13 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrition.basis.text").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.energy").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.protein").value(nullValue()))
+                .andExpect(jsonPath("$.nutrition.dailyValuePct").value(aMapWithSize(9)))
+                .andExpect(jsonPath("$.nutrition.dailyValuePct.energy").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.nutrition.dailyValuePct.transFat").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.protein").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.missingStatus").value("ALL"))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("UNAVAILABLE"))
                 .andExpect(jsonPath("$.isFavorite").value(false));
     }
 
@@ -184,7 +194,8 @@ class FoodDetailApiIntegrationTest {
                 .andExpect(jsonPath("$.nutrition.sodium").value(300))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.protein").value(nullValue()))
                 .andExpect(jsonPath("$.nutrition.dailyValuePct.sodium").value(nullValue()))
-                .andExpect(jsonPath("$.nutrition.missingStatus").value("PARTIAL"));
+                .andExpect(jsonPath("$.nutrition.missingStatus").value("PARTIAL"))
+                .andExpect(jsonPath("$.nutrition.normalizationStatus").value("UNAVAILABLE"));
     }
 
     @Test
