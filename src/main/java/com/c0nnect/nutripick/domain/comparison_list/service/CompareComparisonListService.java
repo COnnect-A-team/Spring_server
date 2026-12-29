@@ -11,7 +11,6 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
 import com.c0nnect.nutripick.domain.comparison_list.model.ComparisonBasisValue;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
-import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
 import com.c0nnect.nutripick.domain.food.entity.MissingStatus;
@@ -35,18 +34,13 @@ public class CompareComparisonListService {
             null, null, null, null, null, null, null, null, null, null, null
     );
 
-    private final ComparisonListRepository comparisonListRepository;
     private final ComparisonListItemRepository comparisonListItemRepository;
     private final FoodNutritionRepository foodNutritionRepository;
+    private final ComparisonAccessService comparisonAccessService;
 
     @Transactional(readOnly = true)
     public CompareComparisonListResponse compareComparisonList(Long userId, Long listId, CompareComparisonListRequest request) {
-        ComparisonList list = comparisonListRepository.findById(listId).orElseThrow(
-                () -> CustomException.forField(ErrorCode.NOT_FOUND, "listId", "해당 비교목록은 존재하지 않습니다.")
-        );
-        if (!list.getUser().getId().equals(userId)) {
-            throw new CustomException(ErrorCode.FORBIDDEN);
-        }
+        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
 
         if (request == null || request.basis() == null) {
             throw CustomException.forField(ErrorCode.INVALID_REQUEST, "basis", "비교 기준이 필요합니다.");

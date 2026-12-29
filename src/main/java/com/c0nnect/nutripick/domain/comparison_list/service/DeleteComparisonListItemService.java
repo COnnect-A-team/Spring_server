@@ -20,7 +20,7 @@ public class DeleteComparisonListItemService {
 
     @Transactional
     public void deleteComparisonListItem(Long userId, Long listId, Long foodId){
-        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
+        ComparisonList list = comparisonAccessService.getOwnedComparisonListForUpdate(userId, listId);
 
         ComparisonListItem item =
         comparisonListItemRepository.findById(new ComparisonListItemId(listId, foodId))

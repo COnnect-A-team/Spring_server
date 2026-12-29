@@ -35,7 +35,7 @@ public class SetComparisonListService {
 
     @Transactional
     public SetComparisonListResponse setComparisonList(Long userId, Long listId, SetComparisonListRequest request){
-        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
+        ComparisonList list = comparisonAccessService.getOwnedComparisonListForUpdate(userId, listId);
 
         String requestListName = request.listName();
 

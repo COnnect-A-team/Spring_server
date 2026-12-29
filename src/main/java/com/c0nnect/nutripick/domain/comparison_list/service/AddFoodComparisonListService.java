@@ -26,7 +26,7 @@ public class AddFoodComparisonListService {
     public void addFoodComparisonList(Long userId, Long listId, AddFoodComparisonListRequest request){
         Long foodId = request.foodId();
 
-        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
+        ComparisonList list = comparisonAccessService.getOwnedComparisonListForUpdate(userId, listId);
 
         Food food = foodRepository.findById(foodId).orElseThrow(
                 () -> CustomException.forField(

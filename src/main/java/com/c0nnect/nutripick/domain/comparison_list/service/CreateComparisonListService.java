@@ -30,9 +30,7 @@ public class CreateComparisonListService{
     private final UserRepository userRepository;
 
     @Transactional
-    public CreateComparisonListResponse createComparisonList(
-            Long userId, CreateComparisonListRequest request
-    ) {
+    public CreateComparisonListResponse createComparisonList(Long userId, CreateComparisonListRequest request) {
         User user = userRepository.findForUpdateById(userId)
                 .orElseThrow(() -> new CustomException(
                         ErrorCode.NOT_FOUND, Map.of("reason","USER_NOT_FOUND")

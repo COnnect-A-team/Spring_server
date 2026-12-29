@@ -22,7 +22,7 @@ public class DeleteComparisonListService {
 
     @Transactional
     public void deleteComparisonList(Long userId, Long listId){
-        ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
+        ComparisonList list = comparisonAccessService.getOwnedComparisonListForUpdate(userId, listId);
 
         List<ComparisonListItem> items
                 = comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
