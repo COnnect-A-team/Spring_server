@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +42,7 @@ class SignupIntegrationTest {
     private static final String PASSWORD = "secret123";
     private static final String PROOF = "A".repeat(43);
     private static final String SECOND_PROOF = "B".repeat(42) + "A";
+    private static final String RESERVATION = "reservation-id";
     private static final String INVALID_PROOF = "C".repeat(42) + "A";
 
     @Autowired private WebApplicationContext context;
@@ -54,16 +56,18 @@ class SignupIntegrationTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        when(verification.reserveSignupToken(anyString(), eq(PROOF))).thenReturn(RESERVATION);
         doThrow(new CustomException(ErrorCode.INVALID_EMAIL_VERIFICATION_CODE,
                 Map.of("reason", "EMAIL_VERIFICATION_REQUIRED")))
-                .when(verification).consumeSignupToken(anyString(), eq(INVALID_PROOF));
+                .when(verification).reserveSignupToken(anyString(), eq(INVALID_PROOF));
     }
 
     @Test
     void signupWithProofCreatesAVerifiedAccountAndHashesThePassword() throws Exception {
         String email = "SignUp@example.com";
         ResultActions result = signup("SignUp@ExAmPlE.COM", PASSWORD, PROOF).andExpect(status().isCreated());
-        verify(verification).consumeSignupToken("SignUp@ExAmPlE.COM", PROOF);
+        verify(verification).reserveSignupToken("SignUp@ExAmPlE.COM", PROOF);
+        verify(verification).finishSignupToken("SignUp@ExAmPlE.COM", PROOF, RESERVATION, true);
 
         User user = userRepository.findByEmail(email).orElseThrow();
         assertThat(user.isEmailVerified()).isTrue();
@@ -105,7 +109,7 @@ class SignupIntegrationTest {
         signup(existing, PASSWORD, PROOF).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
                 .andExpect(jsonPath("$.details.fieldErrors[0].field").value("email"));
-        verify(verification).consumeSignupToken(existing, PROOF);
+        verify(verification).reserveSignupToken(existing, PROOF);
         assertThat(accountRows(existing)).isEqualTo(original);
     }
 
@@ -119,6 +123,23 @@ class SignupIntegrationTest {
                     .containsExactlyInAnyOrder(201, 409);
         }
         assertThat(accountRows("simultaneous@example.com")).hasSize(1);
+    }
+
+    @Test
+    void failedDatabaseSaveReleasesReservationAndRetryCommits() throws Exception {
+        String email = "retry-signup@example.com";
+        jdbc.execute("alter table users add constraint signup_retry_check check (email <> 'retry-signup@example.com')");
+        try {
+            signup(email, PASSWORD, PROOF).andExpect(status().isInternalServerError());
+            assertThat(accountRows(email)).isEmpty();
+            verify(verification).finishSignupToken(email, PROOF, RESERVATION, false);
+        } finally {
+            jdbc.execute("alter table users drop constraint signup_retry_check");
+        }
+
+        signup(email, PASSWORD, PROOF).andExpect(status().isCreated());
+        assertThat(accountRows(email)).hasSize(1);
+        verify(verification).finishSignupToken(email, PROOF, RESERVATION, true);
     }
 
     @Test
