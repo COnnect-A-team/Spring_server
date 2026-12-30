@@ -44,7 +44,7 @@ public class GetComparisonDetailService {
         }
 
         List<ComparisonListItem> items = // 해당 비교목록의 식품들
-                comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
+                comparisonListItemRepository.findAllWithFoodByComparisonList_IdOrderByDisplayOrderAsc(listId);
 
         // 응답용 식품정보 객체배열
         List<ComparisonDetailResponse.FoodResponse> foodResponses = new ArrayList<>();
