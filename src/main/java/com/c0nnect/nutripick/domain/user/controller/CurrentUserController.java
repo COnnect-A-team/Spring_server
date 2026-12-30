@@ -23,26 +23,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 public class CurrentUserController {
-    private final UserService users;
+    private final UserService userService;
 
     @GetMapping
     public UserResponse me(@CurrentUserId Long userId) {
-        return users.getAccount(userId);
+        return userService.getAccount(userId);
     }
 
     @PatchMapping("/name")
     public NameResponse changeName(@CurrentUserId @Parameter(hidden = true) Long userId, @Valid @RequestBody ChangeNameRequest request) {
-        return users.changeName(userId, request.name());
+        return userService.changeName(userId, request.name());
     }
 
     @GetMapping("/onboarding")
     public OnboardingResponse getOnboarding(@CurrentUserId @Parameter(hidden = true) Long userId) {
-        return users.getOnboarding(userId);
+        return userService.getOnboarding(userId);
     }
 
     @PutMapping("/onboarding")
     public OnboardingResponse saveOnboarding(
             @CurrentUserId @Parameter(hidden = true) Long userId, @Valid @RequestBody SaveOnboardingRequest request) {
-        return users.saveOnboarding(userId, request);
+        return userService.saveOnboarding(userId, request);
     }
 }
