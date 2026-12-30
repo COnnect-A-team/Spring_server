@@ -1,5 +1,8 @@
 package com.c0nnect.nutripick.domain.comparison_list;
 
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.BasisRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.request.CompareComparisonListRequest;
+import com.c0nnect.nutripick.domain.comparison_list.dto.response.CompareComparisonListResponse.NormalizationStatus;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonList;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListItem;
 import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrient;
@@ -7,8 +10,11 @@ import com.c0nnect.nutripick.domain.comparison_list.entity.ComparisonListNutrien
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListItemRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNutrientRepository;
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
+import com.c0nnect.nutripick.domain.comparison_list.service.CompareComparisonListService;
+import com.c0nnect.nutripick.domain.comparison_list.service.GetComparisonDetailService;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
+import com.c0nnect.nutripick.domain.food.entity.MissingStatus;
 import com.c0nnect.nutripick.domain.food.model.NutrientCode;
 import com.c0nnect.nutripick.domain.food.model.Unit;
 import com.c0nnect.nutripick.domain.food.repository.FoodNutritionRepository;
@@ -19,6 +25,7 @@ import com.c0nnect.nutripick.domain.user.model.NutrientSelection.Priority;
 import com.c0nnect.nutripick.domain.user.model.NutrientSelection;
 import com.c0nnect.nutripick.domain.user.repository.UserRepository;
 import com.c0nnect.nutripick.global.security.AccessTokenIssuer;
+import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -29,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,6 +111,9 @@ class ComparisonListApiIntegrationTest {
     @Autowired FoodRepository foods;
     @Autowired FoodNutritionRepository foodNutrition;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired EntityManagerFactory entityManagerFactory;
+    @Autowired GetComparisonDetailService detailService;
+    @Autowired CompareComparisonListService compareService;
 
     private User owner;
 
@@ -972,6 +983,49 @@ class ComparisonListApiIntegrationTest {
         for (String nutrient : List.of("energy", "carbohydrate", "protein", "fat", "sugar", "sodium",
                 "saturatedFat", "transFat", "cholesterol", "calcium", "dietaryFiber")) {
             response.andExpect(jsonPath("$.items[0].nutrients.%s", nutrient).value(nullValue()));
+        }
+    }
+
+    @Test
+    void readsTenFoodsWithThreeSqlStatementsPerComparisonService() {
+        ComparisonList list = saveOwnerList("조회 쿼리 수 검증 목록");
+        comparisonNutrients.saveAndFlush(ComparisonListNutrient.createLocal(
+                list, NutrientCode.PROTEIN, Priority.HIGH, Direction.HIGHER, (short) 1));
+        List<Food> orderedFoods = IntStream.rangeClosed(1, 10)
+                .mapToObj(order -> saveFood("비교 식품 " + order))
+                .toList();
+        for (int index = orderedFoods.size() - 1; index >= 0; index--) {
+            Food food = orderedFoods.get(index);
+            comparisonItems.saveAndFlush(ComparisonListItem.createLocal(list, food, (short) (index + 1)));
+            if (index != 4) {
+                saveNutrition(food, BigDecimal.valueOf(200), "g", BigDecimal.TEN);
+            }
+        }
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long beforeDetail = statistics.getPrepareStatementCount();
+            var detail = detailService.getComparisonDetail(owner.getId(), list.getId());
+            long detailQueries = statistics.getPrepareStatementCount() - beforeDetail;
+
+            long beforeCompare = statistics.getPrepareStatementCount();
+            var comparison = compareService.compareComparisonList(owner.getId(), list.getId(),
+                    new CompareComparisonListRequest(new BasisRequest(BigDecimal.valueOf(100), Unit.g)));
+            long compareQueries = statistics.getPrepareStatementCount() - beforeCompare;
+
+            assertThat(detailQueries).as("상세 조회 SQL 수").isEqualTo(3);
+            assertThat(compareQueries).as("영양성분 비교 SQL 수").isEqualTo(3);
+            List<Long> expectedFoodIds = orderedFoods.stream().map(Food::getId).toList();
+            assertThat(detail.foods()).extracting(food -> food.foodId()).containsExactlyElementsOf(expectedFoodIds);
+            assertThat(comparison.items()).extracting(item -> item.foodId()).containsExactlyElementsOf(expectedFoodIds);
+            var missingItem = comparison.items().get(4);
+            assertThat(missingItem.foodName()).isEqualTo(orderedFoods.get(4).getFoodName());
+            assertThat(missingItem.missingStatus()).isEqualTo(MissingStatus.ALL);
+            assertThat(missingItem.normalizationStatus()).isEqualTo(NormalizationStatus.UNAVAILABLE);
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
         }
     }
 

@@ -19,13 +19,13 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class ComparisonDetailService {
+public class GetComparisonDetailService {
     private final ComparisonListItemRepository comparisonListItemRepository;
     private final ComparisonListNutrientRepository comparisonListNutrientRepository;
     private final ComparisonAccessService comparisonAccessService;
 
     @Transactional(readOnly = true)
-    public ComparisonDetailResponse comparisonDetail(long userId, long listId){
+    public ComparisonDetailResponse getComparisonDetail(long userId, long listId){
         ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
 
         BasisResponse basis = new BasisResponse(list.getBasisValue(), list.getBasisUnit()); // 비교값
@@ -44,7 +44,7 @@ public class ComparisonDetailService {
         }
 
         List<ComparisonListItem> items = // 해당 비교목록의 식품들
-                comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
+                comparisonListItemRepository.findAllWithFoodByComparisonList_IdOrderByDisplayOrderAsc(listId);
 
         // 응답용 식품정보 객체배열
         List<ComparisonDetailResponse.FoodResponse> foodResponses = new ArrayList<>();

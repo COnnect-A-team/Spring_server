@@ -25,7 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -47,14 +49,28 @@ public class CompareComparisonListService {
         }
         BasisRequest basis = normalizeBasis(request.basis());
 
-        List<ComparisonListItem> items = comparisonListItemRepository.findAllByComparisonList_IdOrderByDisplayOrderAsc(listId);
+        List<ComparisonListItem> items = comparisonListItemRepository.findAllWithFoodByComparisonList_IdOrderByDisplayOrderAsc(listId);
         if (items.isEmpty()) {
             throw CustomException.forField(ErrorCode.UNPROCESSABLE_ENTITY, "items", "비교목록에 비교할 식품이 없습니다.");
         }
 
+        List<Long> foodIds = new ArrayList<>();
+
+        for(ComparisonListItem item : items){
+            foodIds.add(item.getFood().getId());
+        }
+
+        List<FoodNutrition> nutritionList = foodNutritionRepository.findAllById(foodIds);
+
         List<ItemResponse> responses = new ArrayList<>();
-        for (ComparisonListItem item : items) {
-            responses.add(toItemResponse(item, basis));
+
+        Map<Long, FoodNutrition> nutritionByFoodId = new HashMap<>();
+        for (FoodNutrition nutrition : nutritionList) {
+            nutritionByFoodId.put(nutrition.getFoodId(), nutrition);
+        }
+
+        for(ComparisonListItem item : items){
+            responses.add(toItemResponse(item.getFood(), nutritionByFoodId.get(item.getFood().getId()), basis));
         }
 
         return new CompareComparisonListResponse(listId, new BasisResponse(basis.value(), basis.unit()), responses);
@@ -68,9 +84,8 @@ public class CompareComparisonListService {
         return new BasisRequest(value, basis.unit());
     }
 
-    private ItemResponse toItemResponse(ComparisonListItem item, BasisRequest requestedBasis) {
-        Food food = item.getFood();
-        FoodNutrition nutrition = foodNutritionRepository.findById(food.getId()).orElse(null);
+    private ItemResponse toItemResponse(Food food, FoodNutrition nutrition, BasisRequest requestedBasis) {
+
         if (nutrition == null) {
             return new ItemResponse(food.getId(), food.getFoodName(), MissingStatus.ALL, NormalizationStatus.UNAVAILABLE, EMPTY_NUTRIENTS);
         }
