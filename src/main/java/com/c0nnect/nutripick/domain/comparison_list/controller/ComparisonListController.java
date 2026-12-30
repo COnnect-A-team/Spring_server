@@ -23,8 +23,8 @@ import java.util.List;
 @SecurityRequirement(name = "bearerAuth")
 public class ComparisonListController {
     private final CreateComparisonListService createComparisonListService;
-    private final ComparisonListService ComparisonListService;
-    private final ComparisonDetailService comparisonDetailService;
+    private final GetComparisonListService getComparisonListService;
+    private final GetComparisonDetailService getComparisonDetailService;
     private final DeleteComparisonListService deleteComparisonListService;
     private final AddFoodComparisonListService addFoodComparisonListService;
     private final DeleteComparisonListItemService deleteComparisonListItemService;
@@ -34,7 +34,7 @@ public class ComparisonListController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @ApiResponse(responseCode = "201", description = "비교 목록 생성")
-    public CreateComparisonListResponse CreateComparisonList(
+    public CreateComparisonListResponse createComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @Valid @RequestBody CreateComparisonListRequest request){
         return createComparisonListService.createComparisonList(userId, request);
@@ -42,18 +42,18 @@ public class ComparisonListController {
 
     @GetMapping
     @ApiResponse(responseCode = "200", description = "비교 목록 전체 조회")
-    public List<ComparisonListResponse> ComparisonLists(
+    public List<ComparisonListResponse> getComparisonLists(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @RequestParam(name = "order", required = false) String order){
-        return ComparisonListService.ComparisonLists(userId, order);
+        return getComparisonListService.getComparisonLists(userId, order);
     }
 
     @GetMapping("/{listId}")
     @ApiResponse(responseCode = "200", description = "비교 목록 상세 조회")
-    public ComparisonDetailResponse ComparisonListDetail(
+    public ComparisonDetailResponse getComparisonListDetail(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId){
-        return comparisonDetailService.comparisonDetail(userId, listId);
+        return getComparisonDetailService.getComparisonDetail(userId, listId);
     }
 
     @PatchMapping("/{listId}")
@@ -68,7 +68,7 @@ public class ComparisonListController {
     @DeleteMapping("/{listId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ApiResponse(responseCode = "204", description = "비교 목록 삭제")
-    public void DeleteComparisonList(
+    public void deleteComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId){
         deleteComparisonListService.deleteComparisonList(userId, listId);
@@ -77,7 +77,7 @@ public class ComparisonListController {
     @PostMapping("/{listId}/foods")
     @ResponseStatus(HttpStatus.CREATED)
     @ApiResponse(responseCode = "201", description = "비교 목록에 식품 추가")
-    public void AddFoodComparisonList(
+    public void addFoodComparisonList(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId,
             @Valid @RequestBody AddFoodComparisonListRequest request){
@@ -87,7 +87,7 @@ public class ComparisonListController {
     @DeleteMapping("/{listId}/foods/{foodId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ApiResponse(responseCode = "204", description = "비교 목록에서 식품 삭제")
-    public void DeleteComparisonListItem(
+    public void deleteComparisonListItem(
             @CurrentUserId @Parameter(hidden = true) Long userId,
             @PathVariable(name = "listId") Long listId,
             @PathVariable(name = "foodId") Long foodId){

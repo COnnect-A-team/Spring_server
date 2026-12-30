@@ -14,11 +14,11 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class ComparisonListService {
+public class GetComparisonListService {
     private final ComparisonListRepository comparisonListRepository;
     private final ComparisonListItemRepository comparisonListItemRepository;
 
-    public List<ComparisonListResponse> ComparisonLists(Long id, String order){
+    public List<ComparisonListResponse> getComparisonLists(Long id, String order){
         List<ComparisonList> comparisonLists;
 
         if(order == null || "desc".equals(order)){

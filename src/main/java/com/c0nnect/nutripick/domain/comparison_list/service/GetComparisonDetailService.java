@@ -19,13 +19,13 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class ComparisonDetailService {
+public class GetComparisonDetailService {
     private final ComparisonListItemRepository comparisonListItemRepository;
     private final ComparisonListNutrientRepository comparisonListNutrientRepository;
     private final ComparisonAccessService comparisonAccessService;
 
     @Transactional(readOnly = true)
-    public ComparisonDetailResponse comparisonDetail(long userId, long listId){
+    public ComparisonDetailResponse getComparisonDetail(long userId, long listId){
         ComparisonList list = comparisonAccessService.getOwnedComparisonList(userId, listId);
 
         BasisResponse basis = new BasisResponse(list.getBasisValue(), list.getBasisUnit()); // 비교값
