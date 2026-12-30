@@ -12,6 +12,7 @@ import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListNut
 import com.c0nnect.nutripick.domain.comparison_list.repository.ComparisonListRepository;
 import com.c0nnect.nutripick.domain.comparison_list.service.CompareComparisonListService;
 import com.c0nnect.nutripick.domain.comparison_list.service.GetComparisonDetailService;
+import com.c0nnect.nutripick.domain.comparison_list.service.GetComparisonListService;
 import com.c0nnect.nutripick.domain.food.entity.Food;
 import com.c0nnect.nutripick.domain.food.entity.FoodNutrition;
 import com.c0nnect.nutripick.domain.food.entity.MissingStatus;
@@ -113,6 +114,7 @@ class ComparisonListApiIntegrationTest {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired GetComparisonDetailService detailService;
+    @Autowired GetComparisonListService listService;
     @Autowired CompareComparisonListService compareService;
 
     private User owner;
@@ -279,6 +281,43 @@ class ComparisonListApiIntegrationTest {
                 .andExpect(jsonPath("$[%d].listName", newerIndex).value("저녁 비교"))
                 .andExpect(jsonPath("$[%d].foodCount", newerIndex).value(1))
                 .andExpect(jsonPath("$[%d].updatedAt", newerIndex).isString());
+    }
+
+    @Test
+    void readsTenListsWithTwoSqlStatementsAndAnEmptyCollectionWithOne() {
+        List<ComparisonList> lists = IntStream.rangeClosed(1, 10)
+                .mapToObj(index -> saveOwnerList("식품 수 집계 목록 " + index))
+                .toList();
+        Food tofu = saveFood("두부");
+        Food milk = saveFood("우유");
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(lists.get(0), tofu, (short) 1));
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(lists.get(1), tofu, (short) 1));
+        comparisonItems.saveAndFlush(ComparisonListItem.createLocal(lists.get(1), milk, (short) 2));
+        Long userWithoutListsId = saveOtherUser().getId();
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long beforeListRead = statistics.getPrepareStatementCount();
+            var responses = listService.getComparisonLists(owner.getId(), null);
+            long listQueries = statistics.getPrepareStatementCount() - beforeListRead;
+
+            long beforeEmptyRead = statistics.getPrepareStatementCount();
+            var emptyResponse = listService.getComparisonLists(userWithoutListsId, null);
+            long emptyQueries = statistics.getPrepareStatementCount() - beforeEmptyRead;
+
+            assertThat(listQueries).as("비교 목록 10개 조회 SQL 수").isEqualTo(2);
+            assertThat(responses).hasSize(10).allSatisfy(response -> {
+                long expectedCount = response.listId().equals(lists.get(0).getId()) ? 1
+                        : response.listId().equals(lists.get(1).getId()) ? 2 : 0;
+                assertThat(response.foodCount()).isEqualTo(expectedCount);
+            });
+            assertThat(emptyQueries).as("비교 목록이 없을 때 조회 SQL 수").isEqualTo(1);
+            assertThat(emptyResponse).isEmpty();
+        } finally {
+            statistics.setStatisticsEnabled(wasEnabled);
+        }
     }
 
     @Test
