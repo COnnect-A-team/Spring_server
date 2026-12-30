@@ -16,10 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class UserService {
-    private final UserRepository users;
+    private final UserRepository userRepository;
 
     public UserResponse getAccount(long userId) {
-        return users.findById(userId).map(UserResponse::from)
+        return userRepository.findById(userId).map(UserResponse::from)
                 .orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND));
     }
 
@@ -31,7 +31,7 @@ public class UserService {
     }
 
     public OnboardingResponse getOnboarding(long userId) {
-        return users.findWithPreferencesById(userId).map(OnboardingResponse::from)
+        return userRepository.findWithPreferencesById(userId).map(OnboardingResponse::from)
                 .orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND));
     }
 
@@ -43,6 +43,6 @@ public class UserService {
     }
 
     private User findForUpdate(long userId) {
-        return users.findForUpdateById(userId).orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND));
+        return userRepository.findForUpdateById(userId).orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND));
     }
 }
